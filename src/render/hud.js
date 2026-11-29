@@ -38,6 +38,28 @@ export function drawScoreboard(ctx, view, info, t) {
       ctx.font = font(16, 800);
       outlined(ctx, info.countdown.mineTeam ? '坚持住即可获胜！' : '对方即将获胜！', cx, top + 126, '#fff', 3);
     }
+  } else if (info.kind === 'zone') {
+    pill(ctx, cx - 210, top, 420, 54, 'rgba(20,14,36,0.72)');
+    const bar = (x0, pct, colr, alignRight) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x0, top + 30, 150, 14);
+      ctx.fillStyle = colr; const wv = 150 * Math.min(1, pct / 100);
+      ctx.fillRect(alignRight ? x0 + 150 - wv : x0, top + 30, wv, 14);
+    };
+    bar(cx - 195, info.mine, THEME.teamA, true); bar(cx + 45, info.theirs, THEME.teamB, false);
+    ctx.font = font(18, 900);
+    outlined(ctx, `${Math.floor(info.mine)}%`, cx - 120, top + 16, THEME.teamA, 3);
+    outlined(ctx, `${Math.floor(info.theirs)}%`, cx + 120, top + 16, THEME.teamB, 3);
+    ctx.font = font(16, 800); outlined(ctx, fmtTime(info.timeLeft), cx, top + 16, '#ffe08a', 3);
+    const st = info.contested ? ['争夺中！', '#ffd23f'] : info.owner === 'mine' ? ['我方占领', THEME.teamA] : info.owner === 'theirs' ? ['敌方占领', THEME.teamB] : ['无人占领', '#ccc'];
+    ctx.font = font(13, 800); outlined(ctx, st[0], cx, top + 38, st[1], 3);
+  } else if (info.kind === 'bounty') {
+    pill(ctx, cx - 170, top, 340, 54, 'rgba(20,14,36,0.72)');
+    pill(ctx, cx - 166, top + 4, 120, 46, THEME.teamA);
+    pill(ctx, cx + 46, top + 4, 120, 46, THEME.teamB);
+    star(ctx, cx - 140, top + 27, 13, '#ffd23f'); star(ctx, cx + 72, top + 27, 13, '#ffd23f');
+    ctx.font = font(28, 900);
+    outlined(ctx, String(info.mine), cx - 92, top + 28); outlined(ctx, String(info.theirs), cx + 120, top + 28);
+    ctx.font = font(18, 800); outlined(ctx, fmtTime(info.timeLeft), cx, top + 28, '#ffe08a', 3);
   } else if (info.kind === 'showdown') {
     pill(ctx, cx - 150, top, 300, 48, 'rgba(20,14,36,0.72)');
     ctx.font = font(22, 900);
@@ -67,23 +89,29 @@ function gemIcon(ctx, x, y, s) {
 }
 
 /** 头顶：名字 + 血条 (+ 自己的弹药条) + 宝石数 */
-export function drawOverhead(ctx, camera, f, x, y, rel, lift = 0) {
+export function drawOverhead(ctx, camera, f, x, y, rel, lift = 0, opts = {}) {
   const s = camera.worldToScreen(x, y - 1.15 - lift);
   const w = 64, h = 11;
-  const col = rel === 'self' ? THEME.self : rel === 'ally' ? THEME.teamA : THEME.teamB;
+  const col = rel === 'self' ? (opts.selfColor || THEME.self) : rel === 'ally' ? THEME.teamA : THEME.teamB;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = font(13, 800); outlined(ctx, f.name, s.x, s.y - 16, '#fff', 3);
+  ctx.font = font(13, 800); outlined(ctx, opts.tag ? `${opts.tag} ${f.name}` : f.name, s.x, s.y - 16, opts.tag ? col : '#fff', 3);
+  if (opts.badge?.icon === 'star') {
+    const n = opts.badge.n;
+    star(ctx, s.x - 6, s.y - 34, 9, n >= 5 ? '#ff9f1c' : '#ffd23f');
+    ctx.font = font(13, 900); outlined(ctx, String(n), s.x + 9, s.y - 33, '#fff', 3);
+  }
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(s.x - w / 2 - 2, s.y - h / 2 - 2, w + 4, h + 4);
   ctx.fillStyle = '#3a2a3a'; ctx.fillRect(s.x - w / 2, s.y - h / 2, w, h);
   ctx.fillStyle = col; ctx.fillRect(s.x - w / 2, s.y - h / 2, w * Math.max(0, f.hp / f.maxHp), h);
   ctx.font = font(11, 900); outlined(ctx, String(Math.ceil(f.hp)), s.x, s.y + 0.5, '#fff', 2.5);
   if (rel === 'self') {
     const max = f.hero.ammo.max, sw = (w - (max - 1) * 3) / max;
+    const jx = opts.shake ? Math.sin(opts.shake * 40) * 4 * opts.shake : 0;
     for (let i = 0; i < max; i++) {
       const fill = Math.max(0, Math.min(1, f.ammo - i));
-      const bx = s.x - w / 2 + i * (sw + 3), by = s.y + h / 2 + 4;
+      const bx = s.x - w / 2 + i * (sw + 3) + jx, by = s.y + h / 2 + 4;
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(bx - 1, by - 1, sw + 2, 8);
-      ctx.fillStyle = fill >= 1 ? '#ff9f1c' : '#8a5a20'; ctx.fillRect(bx, by, sw * fill, 6);
+      ctx.fillStyle = opts.shake && fill < 1 ? '#ff3b3b' : fill >= 1 ? '#ff9f1c' : '#8a5a20'; ctx.fillRect(bx, by, sw * fill, 6);
     }
   }
   if (f.gems > 0) { gemIcon(ctx, s.x - 10, s.y - 34, 8); ctx.font = font(14, 900); outlined(ctx, String(f.gems), s.x + 6, s.y - 33, '#fff', 3); }
@@ -91,7 +119,7 @@ export function drawOverhead(ctx, camera, f, x, y, rel, lift = 0) {
 }
 
 /** 触屏摇杆 / 电脑按键提示 */
-export function drawControls(ctx, view, vis, f, t) {
+export function drawControls(ctx, view, vis, f, t, shake = 0) {
   const L = vis.layout;
   const superReady = f && f.alive && f.superCharge >= 1;
   if (vis.touchMode) {
@@ -118,7 +146,7 @@ export function drawControls(ctx, view, vis, f, t) {
       for (let i = 0; i < max; i++) {
         const fill = Math.max(0, Math.min(1, f.ammo - i));
         const ang = -Math.PI / 2 + (i - (max - 1) / 2) * 0.32;
-        ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 9;
+        ctx.strokeStyle = shake ? `rgba(255,40,40,${0.4 + shake * 0.5})` : 'rgba(0,0,0,0.5)'; ctx.lineWidth = 9;
         ctx.beginPath(); ctx.arc(L.attack.x, L.attack.y, L.attack.r + 12, ang - 0.13, ang + 0.13); ctx.stroke();
         ctx.strokeStyle = fill >= 1 ? '#ff9f1c' : '#8a5a20'; ctx.lineWidth = 7;
         ctx.beginPath(); ctx.arc(L.attack.x, L.attack.y, L.attack.r + 12, ang - 0.13, ang - 0.13 + 0.26 * fill); ctx.stroke();

@@ -15,4 +15,4 @@ export const OUT_OF_BOUNDS = { id: -1, key: 'oob', solid: true, blocksShot: true
 /** ASCII 地图字符 -> 地块 */
 export const CHAR_TO_TILE = { '.': 0, '#': 1, 'B': 2, '*': 3, '~': 4, 'X': 5 };
 /** ASCII 地图字符 -> 标记（标记所在格为地面） */
-export const CHAR_TO_MARKER = { b: 'spawnA', r: 'spawnB', S: 'spawn', G: 'gemMine', P: 'powerBox' };
+export const CHAR_TO_MARKER = { b: 'spawnA', r: 'spawnB', S: 'spawn', G: 'gemMine', P: 'powerBox', Z: 'zone' };

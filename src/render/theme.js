@@ -11,7 +11,7 @@ export const THEME = {
   crateTop: '#d9a35b', crateFront: '#a26a2c', crateLine: '#6e4318',
   steelTop: '#9aa7b8', steelFront: '#5e6b7d', steelBolt: '#d6dde6',
   bush: '#3fae5a', bushDark: '#2c8a45', bushLight: '#6fd47f',
-  teamA: '#3d9bff', teamB: '#ff4d5e', self: '#52f28a',
+  teamA: '#3d9bff', teamB: '#ff4d5e', self: '#52f28a', self2: '#ffd23f',
   spawnA: 'rgba(61,155,255,0.16)', spawnB: 'rgba(255,77,94,0.16)',
   gem: '#c86bff', gemLight: '#f1d4ff', cube: '#3ef0c8',
   poison: 'rgba(80,200,90,0.38)', poisonEdge: 'rgba(160,255,140,0.8)',

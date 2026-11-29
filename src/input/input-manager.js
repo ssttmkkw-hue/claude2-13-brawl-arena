@@ -4,10 +4,12 @@
 // 坐标：pointer client 坐标 → OrientationGuard.toLocal（伪横屏反向换算）→ 除以缩放 = 逻辑坐标
 import { computeLayout } from './layout.js';
 
-const KEYMAP = {
+const KEYMAP_ALL = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
 };
+// 本地双人时 P1 只用 WASD（方向键留给 P2，见 devices.js KeyboardPad）
+const KEYMAP_P1 = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
 
 export class InputManager {
   /** @param getView () => ({w,h,scale,insets}) 逻辑视口 */
@@ -19,6 +21,7 @@ export class InputManager {
     this.actions = [];
     this.mouse = null;     // {sx, sy, t}
     this.touchMode = guardIsTouch();
+    this.keymap = KEYMAP_ALL;
     this.bind();
   }
 
@@ -33,6 +36,9 @@ export class InputManager {
     window.addEventListener('keyup', (e) => this.onKey(e, false));
     window.addEventListener('blur', () => this.cancelAll());
   }
+
+  /** 'all'：WASD+方向键；'p1'：只 WASD（本地双人） */
+  setScheme(scheme) { this.keymap = scheme === 'p1' ? KEYMAP_P1 : KEYMAP_ALL; this.keys.clear(); }
 
   toLogical(e) {
     const p = this.guard.toLocal(e.clientX, e.clientY);
@@ -109,15 +115,16 @@ export class InputManager {
   onKey(e, down) {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    if (KEYMAP[e.code]) {
-      if (down) this.keys.add(KEYMAP[e.code]); else this.keys.delete(KEYMAP[e.code]);
+    const km = this.keymap;
+    if (km[e.code]) {
+      if (down) this.keys.add(km[e.code]); else this.keys.delete(km[e.code]);
       if (this.enabled) { e.preventDefault(); this.touchMode = false; }
       return;
     }
     if (!down || !this.enabled || e.repeat) return;
-    if (e.code === 'Space') { this.actions.push({ type: 'attack', mode: 'auto' }); e.preventDefault(); }
+    if (e.code === 'Space' || e.code === 'KeyJ') { this.actions.push({ type: 'attack', mode: 'auto' }); e.preventDefault(); }
     else if (e.code === 'KeyE') this.actions.push(this.mouse ? { type: 'super', mode: 'point', sx: this.mouse.sx, sy: this.mouse.sy } : { type: 'super', mode: 'auto' });
-    else if (e.code === 'KeyF' || e.code === 'KeyQ') this.actions.push({ type: 'super', mode: 'auto' });
+    else if (e.code === 'KeyF' || e.code === 'KeyQ' || e.code === 'KeyK') this.actions.push({ type: 'super', mode: 'auto' });
   }
 
   getMove() {

@@ -106,3 +106,31 @@ footer { display: flex; align-items: center; justify-content: space-between; }
 #result-table th { opacity: 0.6; font-weight: 700; }
 #result-table tr.ta td:first-child { color: #7fbcff; } #result-table tr.tb td:first-child { color: #ff8f9b; }
 #result-table tr.me td { background: rgba(82,242,138,0.15); font-weight: 900; }
+
+/* ---------- 第 2 轮：菜单选项 / 联机面板 ---------- */
+.mode-card { padding: calc(var(--u) * 1) calc(var(--u) * 1.2); }
+.mode-name { font-size: calc(var(--u) * 2.6); }
+.mode-desc { font-size: calc(var(--u) * 1.5); }
+footer { align-items: flex-end; }
+.opts { display: flex; flex-direction: column; gap: calc(var(--u) * 1); }
+.seg { font-size: calc(var(--u) * 1.9); }
+.seg button { padding: calc(var(--u) * 0.7) calc(var(--u) * 1.4); }
+.seg button.p2hero { border-color: #ffd23f; color: #ffd23f; }
+.start-col { display: flex; flex-direction: column; align-items: stretch; }
+.start-col .btn { margin: calc(var(--u) * 0.4); }
+.panel.online { gap: calc(var(--u) * 1); max-width: calc(var(--u) * 120); }
+.panel.online h2 small { font-size: calc(var(--u) * 2); opacity: 0.6; font-weight: 600; }
+.panel.online label { display: inline-flex; align-items: center; gap: calc(var(--u) * 1); font-size: calc(var(--u) * 2.4); margin: 0 calc(var(--u) * 1.5); }
+.panel.online input {
+  font: inherit; width: calc(var(--u) * 18); padding: calc(var(--u) * 0.8) calc(var(--u) * 1.2); border-radius: calc(var(--u) * 1);
+  border: calc(var(--u) * 0.3) solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.3); color: #fff; -webkit-user-select: text; user-select: text;
+}
+#ol-join, #ol-room { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1); }
+#ol-join[hidden], #ol-room[hidden] { display: none !important; }
+#ol-players { border-collapse: collapse; font-size: calc(var(--u) * 2.2); }
+#ol-players td { padding: calc(var(--u) * 0.4) calc(var(--u) * 1.8); }
+#ol-players tr.ta td:first-child { color: #7fbcff; } #ol-players tr.tb td:first-child { color: #ff8f9b; }
+#ol-players tr.me td { font-weight: 900; background: rgba(82,242,138,0.15); }
+#ol-status { margin: 0; min-height: 1.4em; color: #ffd23f; font-size: calc(var(--u) * 2); }
+#ol-room p { margin: 0; font-size: calc(var(--u) * 2.2); }
+#pause-note { margin: 0 0 calc(var(--u) * 1); opacity: 0.75; font-size: calc(var(--u) * 2); }

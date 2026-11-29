@@ -1,7 +1,13 @@
 // 相机：世界（格）↔ 屏幕（逻辑像素）换算
 export class Camera {
   constructor() { this.x = 0; this.y = 0; this.ppt = 50; this.vw = 1280; this.vh = 720; this.shake = 0; this.ox = 0; this.oy = 0; }
-  setViewport(vw, vh, tilesTall = 13) { this.vw = vw; this.vh = vh; this.ppt = vh / tilesTall; }
+  setViewport(vw, vh, tilesTall = 13) { this.vw = vw; this.vh = vh; this.tiles = this.tiles || tilesTall; this.ppt = vh / this.tiles; }
+  /** 平滑缩放到显示 tilesTall 格高（本地多人共享镜头用） */
+  zoomTo(tilesTall, dt, snap = false) {
+    const k = snap ? 1 : 1 - Math.pow(0.02, dt);
+    this.tiles = (this.tiles || 13) + (tilesTall - (this.tiles || 13)) * k;
+    this.ppt = this.vh / this.tiles;
+  }
   clampTo(map) {
     const hw = this.vw / 2 / this.ppt, hh = this.vh / 2 / this.ppt, m = 0.6;
     this.x = map.w + 2 * m <= hw * 2 ? map.w / 2 : Math.max(hw - m, Math.min(map.w + m - hw, this.x));

@@ -3,20 +3,25 @@
 // 客户端只发命令，服务器按固定 tick 推进并广播快照（或增量）。
 export const PROTOCOL_VERSION = 1;
 
+// 实现：server/rooms.js（服务器）、src/net/remote-session.js + src/net/online.js（客户端）。所有消息为 JSON，字段 t = 类型。
 export const MSG = {
   // client -> server
-  HELLO: 'hello',          // {v, name}
-  JOIN: 'join',            // {roomId, heroId}
-  INPUT: 'input',          // {seq, tick, cmd:{mx,my,attack,super}}
-  PING: 'ping',            // {t}
+  HELLO: 'hello',          // {name}
+  JOIN: 'join',            // {room, heroId}       房间不存在则创建，第一个进入的是房主
+  LEAVE: 'leave',          // {}
+  SET_HERO: 'hero',        // {heroId}
+  CONFIG: 'config',        // {modeId, difficulty, teams:'coop'|'versus'}   仅房主
+  START: 'start',          // {}                   仅房主（服务器 -> 客户端时见下）
+  INPUT: 'input',          // {seq, cmd:{mx,my,attack,super}}  每个客户端 tick 一条
+  PING: 'ping',            // {t0}
   // server -> client
-  WELCOME: 'welcome',      // {playerId, fighterId}
-  ROOM: 'room',            // {roomId, players:[...], modeId, mapId}
-  START: 'start',          // {seed, modeId, mapId, roster}
-  SNAPSHOT: 'snapshot',    // {tick, ackSeq, state: game.snapshot()}
-  EVENTS: 'events',        // {tick, events:[...]}
-  PONG: 'pong',            // {t}
+  WELCOME: 'welcome',      // {clientId, v}
+  ROOM: 'room',            // {code, hostId, config, inGame, players:[{id,name,heroId,team}]}
+  //  START                // {modeId, seed, roster, fighterId, difficulty}  客户端据此 buildGame 出“镜像 Game”
+  SNAPSHOT: 'snap',        // {ack, state: game.snapshot()（敌方隐身单位只给 hidden:1）, events:[...]}
+  PONG: 'pong',            // {t0}
   END: 'end',              // {result}
+  ERROR: 'error',          // {msg}
 };
 
 /** 命令压缩：浮点量化，便于发包 */

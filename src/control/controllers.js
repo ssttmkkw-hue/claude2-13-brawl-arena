@@ -11,12 +11,21 @@ export class BotController {
   getCommand(game, dt) { return this.brain.think(game, dt); }
 }
 
+/**
+ * 联网玩家：客户端每 tick 发一条带序号的命令；服务器每 tick 消费一条（保证客户端预测可按序号重放对齐）。
+ * 队列为空时沿用上一条的移动；积压过多时丢弃旧的移动但保留其中的攻击/技能。
+ */
 export class RemoteController {
-  constructor(fighterId) { this.fighterId = fighterId; this.latest = { mx: 0, my: 0 }; this.queue = []; }
-  push(cmd) { this.latest = { mx: cmd.mx, my: cmd.my }; if (cmd.attack || cmd.super) this.queue.push(cmd); }
+  constructor(fighterId) { this.fighterId = fighterId; this.last = { mx: 0, my: 0 }; this.queue = []; this.lastSeq = 0; }
+  push(cmd, seq = this.lastSeq + 1) { if (seq > (this.queue.at(-1)?.seq ?? this.lastSeq)) this.queue.push({ ...cmd, seq }); }
   getCommand() {
+    let pendAtk = null, pendSup = null;
+    while (this.queue.length > 4) { const old = this.queue.shift(); pendAtk = old.attack || pendAtk; pendSup = old.super || pendSup; this.lastSeq = old.seq; }
     const one = this.queue.shift();
-    return { ...this.latest, attack: one?.attack || null, super: one?.super || null };
+    if (!one) return { mx: this.last.mx, my: this.last.my, attack: pendAtk, super: pendSup };
+    this.lastSeq = one.seq;
+    this.last = { mx: one.mx, my: one.my };
+    return { mx: one.mx, my: one.my, attack: one.attack || pendAtk, super: one.super || pendSup };
   }
 }
 

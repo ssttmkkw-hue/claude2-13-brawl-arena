@@ -117,7 +117,7 @@ function star(ctx, x, y, r, color) {
  * 画一个角色。opts: {look, moving, t, ring(队伍色), lift(跳起高度), alpha, superReady}
  */
 export function drawHero(ctx, heroId, colors, x, y, opts) {
-  const { look = 0, moving = false, t = 0, ring = null, lift = 0, alpha = 1, superReady = false, scale = 1 } = opts;
+  const { look = 0, moving = false, t = 0, ring = null, lift = 0, alpha = 1, superReady = false, scale = 1, flash = 0, squash = 0 } = opts;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
@@ -140,6 +140,11 @@ export function drawHero(ctx, heroId, colors, x, y, opts) {
   ctx.beginPath(); ctx.ellipse(-0.13, -0.04 - Math.max(0, step), 0.09, 0.06, 0, 0, TAU); ctx.fill();
   ctx.beginPath(); ctx.ellipse(0.13, -0.04 - Math.max(0, -step), 0.09, 0.06, 0, 0, TAU); ctx.fill();
   ctx.translate(0, -bob - lift);
+  if (squash) ctx.scale(1 + squash * 0.07, 1 - squash * 0.09); // 射击时压扁一下
+  if (flash > 0) {
+    if (FILTER_OK) ctx.filter = `brightness(${1 + flash * 2.2}) saturate(${1 - flash * 0.7})`;
+    else ctx.globalAlpha = alpha * (1 - flash * 0.4);
+  }
   const body = BODIES[heroId] || BODIES.spark;
   const w = BODIES[heroId + '_w'];
   const behind = Math.sin(look) < -0.2;
@@ -150,8 +155,10 @@ export function drawHero(ctx, heroId, colors, x, y, opts) {
   ctx.save(); ctx.translate(0, -0.3);
   if (w && !behind) w(ctx, colors, look, t);
   ctx.restore();
+  if (flash > 0 && FILTER_OK) ctx.filter = 'none';
   ctx.restore();
 }
+const FILTER_OK = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
 
 /** 菜单头像 */
 export function drawPortrait(canvas, heroId, colors) {

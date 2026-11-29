@@ -52,17 +52,47 @@
       <section><h3>模式</h3><div id="mode-list" class="row"></div></section>
       <section><h3>角色</h3><div id="hero-list" class="row"></div><div id="hero-info"></div></section>
       <footer>
-        <div id="difficulty" class="seg"><span>电脑难度</span>
-          <button data-d="easy">简单</button><button data-d="normal">普通</button><button data-d="hard">困难</button>
+        <div class="opts">
+          <div id="difficulty" class="seg"><span>电脑难度</span>
+            <button data-d="easy">简单</button><button data-d="normal">普通</button><button data-d="hard">困难</button>
+          </div>
+          <div id="players" class="seg"><span>玩家</span>
+            <button data-p="solo">单人</button><button data-p="coop">本地双人·合作</button><button data-p="versus">本地双人·对抗</button>
+            <button id="btn-p2hero" class="p2hero" hidden>P2：火花 ▸</button>
+          </div>
         </div>
-        <button id="btn-start" class="btn big">开始对战</button>
+        <div class="start-col">
+          <button id="btn-start" class="btn big">开始对战</button>
+          <button id="btn-online" class="btn">局域网联机</button>
+        </div>
       </footer>
-      <p class="hint">手机：左半屏拖动移动 · 右下摇杆拖动瞄准、松手射击、轻点自动瞄准 · 星形按钮释放超级技能<br>电脑：WASD 移动 · 鼠标左键射击 · 空格自动瞄准 · 右键/E 超级技能 · F 自动超级技能 · Esc 暂停</p>
+      <p class="hint" id="menu-hint">手机：左半屏拖动移动 · 右下摇杆拖动瞄准、松手射击、轻点自动瞄准 · 星形按钮释放超级技能<br>电脑：WASD 移动 · 鼠标左键射击 · 空格自动瞄准 · 右键/E 超级技能 · F 自动超级技能 · Esc 暂停 · 支持手柄</p>
+    </div>
+  </div>
+
+  <div id="screen-online" class="screen dim" hidden>
+    <div class="panel wide online">
+      <h2>局域网联机 <small id="ol-ping"></small></h2>
+      <div id="ol-join">
+        <label>昵称 <input id="ol-name" maxlength="12" autocomplete="off"></label>
+        <label>房间号 <input id="ol-code" maxlength="8" autocomplete="off" placeholder="如 1234"></label>
+        <div class="row center"><button id="ol-create" class="btn">创建房间</button><button id="ol-join-btn" class="btn">加入房间</button></div>
+        <p class="hint">同一局域网内打开同一个地址（服务器即 npm start 的电脑），输入相同房间号即可。人数不足时电脑补位。</p>
+      </div>
+      <div id="ol-room" hidden>
+        <p>房间号 <b id="ol-room-code"></b>　模式 <b id="ol-mode"></b></p>
+        <table id="ol-players"></table>
+        <div id="ol-teams" class="seg"><span>队伍</span><button data-t="coop">同队打电脑</button><button data-t="versus">分队对抗</button></div>
+        <p class="hint" id="ol-hint"></p>
+        <div class="row center"><button id="ol-start" class="btn big">开始</button><button id="ol-leave" class="btn">离开房间</button></div>
+      </div>
+      <p id="ol-status"></p>
+      <button id="ol-back" class="btn">返回菜单</button>
     </div>
   </div>
 
   <div id="screen-pause" class="screen dim" hidden>
-    <div class="panel"><h2>已暂停</h2>
+    <div class="panel"><h2>已暂停</h2><p id="pause-note" hidden>联机对战不会真正暂停，其他玩家仍在继续</p>
       <button id="btn-resume" class="btn big">继续</button>
       <button id="btn-restart" class="btn">重新开始</button>
       <button id="btn-menu" class="btn">返回菜单</button>

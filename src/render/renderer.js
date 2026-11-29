@@ -33,17 +33,35 @@ export class Renderer {
 
   resetFor(game) { this.effects.clear(); this.floor = null; this.floorMap = game.map; this.snapNext = true; }
 
-  draw({ game, localId, alpha = 1, preview, visual, dt, paused }) {
+  /**
+   * @param {object} o
+   * @param {Array<{id, preview}>} o.locals  本机玩家（单人 1 个；本地双人 2 个）。第一个决定 HUD 视角。
+   */
+  draw({ game, locals = [], alpha = 1, visual, dt, paused }) {
     const ctx = this.ctx, v = this.view, cam = this.camera;
     if (!paused) { this.t += dt; this.effects.update(dt); }
     const t = this.t;
     ctx.setTransform(v.dpr * v.scale, 0, 0, v.dpr * v.scale, 0, 0);
     ctx.fillStyle = THEME.bg; ctx.fillRect(0, 0, v.w, v.h);
     if (!game) return;
-    const me = game.fighterById(localId);
+    const mes = locals.map((l) => game.fighterById(l.id)).filter(Boolean);
+    const me = mes[0] || null;
     const myTeam = me ? me.team : 0;
+    const localTeams = new Set(mes.map((m) => m.team));
+    const relOf = (f) => (mes.includes(f) ? 'self' : f.team === myTeam ? 'ally' : 'enemy');
+    const canSee = (f) => [...localTeams].some((tm) => game.canSee(tm, f)) || (!localTeams.size && f.alive);
     const ix = (e) => lerp(e.px ?? e.x, e.x, alpha), iy = (e) => lerp(e.py ?? e.y, e.y, alpha);
-    if (me) cam.follow(ix(me), iy(me), game.map, dt, this.snapNext); else cam.follow(game.map.w / 2, game.map.h / 2, game.map, dt, this.snapNext);
+    // 镜头：单人跟随；多人取存活本机玩家的中点并拉远以框住所有人
+    const alive = mes.filter((m) => m.alive);
+    const focus = alive.length ? alive : mes;
+    if (focus.length) {
+      const xs = focus.map(ix), ys = focus.map(iy);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const aspect = v.w / v.h;
+      const need = Math.max(13, (maxY - minY) + 6, ((maxX - minX) + 7) / aspect);
+      cam.zoomTo(Math.min(need, 22), dt, this.snapNext);
+      cam.follow((minX + maxX) / 2, (minY + maxY) / 2, game.map, dt, this.snapNext);
+    } else cam.follow(game.map.w / 2, game.map.h / 2, game.map, dt, this.snapNext);
     this.snapNext = false;
     if (!this.floor || this.floorVersion !== game.map.version || this.floorMap !== game.map) {
       this.floor = buildFloorCanvas(game.map, game.markers); this.floorVersion = game.map.version; this.floorMap = game.map;
@@ -69,19 +87,22 @@ export class Renderer {
       const o = Math.sin(t * 2 + c + r * 1.7) * 0.15;
       ctx.beginPath(); ctx.moveTo(c + 0.2 + o, r + 0.4); ctx.lineTo(c + 0.5 + o, r + 0.4); ctx.stroke();
     }
+    // 模式地面标记（占领区等）
+    for (const m of game.mode.worldMarks?.(game, myTeam) || []) this.drawWorldMark(ctx, m, t);
 
     // 治疗花灯光环 / 炸弹落点
     for (const p of game.props) if (p.heal) {
-      ctx.fillStyle = p.team === myTeam ? 'rgba(120,255,160,0.13)' : 'rgba(255,120,120,0.13)';
-      ctx.strokeStyle = p.team === myTeam ? 'rgba(120,255,160,0.6)' : 'rgba(255,120,120,0.6)'; ctx.lineWidth = 0.05;
+      const mine = localTeams.has(p.team);
+      ctx.fillStyle = mine ? 'rgba(120,255,160,0.13)' : 'rgba(255,120,120,0.13)';
+      ctx.strokeStyle = mine ? 'rgba(120,255,160,0.6)' : 'rgba(255,120,120,0.6)'; ctx.lineWidth = 0.05;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.auraRadius, 0, 6.3); ctx.fill(); ctx.stroke();
     }
     for (const p of game.projectiles) if (p.lob) {
-      ctx.strokeStyle = p.team === myTeam ? 'rgba(61,155,255,0.55)' : 'rgba(255,77,94,0.6)'; ctx.lineWidth = 0.05;
+      ctx.strokeStyle = localTeams.has(p.team) ? 'rgba(61,155,255,0.55)' : 'rgba(255,77,94,0.6)'; ctx.lineWidth = 0.05;
       ctx.beginPath(); ctx.arc(p.tx, p.ty, p.splash, 0, 6.3); ctx.stroke();
     }
     // 瞄准指示
-    if (me && me.alive && preview) this.drawPreview(ctx, me, ix(me), iy(me), preview);
+    locals.forEach((l, i) => { const f = mes[i]; if (f && f.alive && l.preview) this.drawPreview(ctx, game, f, ix(f), iy(f), l.preview); });
 
     // 排序绘制
     const list = [];
@@ -92,8 +113,7 @@ export class Renderer {
     }
     const visibleF = [];
     for (const f of game.fighters) {
-      if (!f.alive) continue;
-      if (!game.canSee(myTeam, f)) continue;
+      if (!f.alive || !canSee(f)) continue;
       visibleF.push(f);
       list.push({ y: iy(f), k: 2, f });
     }
@@ -105,9 +125,9 @@ export class Renderer {
       if (d.k === 0) drawTall(ctx, d.c, d.r, d.key, map);
       else if (d.k === 1) {
         let a = 0.95;
-        if (me && me.alive && Math.hypot(d.c + 0.5 - me.x, d.r + 0.5 - me.y) < 2.4) a = 0.45;
+        for (const m of alive) if (Math.hypot(d.c + 0.5 - m.x, d.r + 0.5 - m.y) < 2.4) a = 0.45;
         drawBush(ctx, d.c, d.r, a, t);
-      } else if (d.k === 2) this.drawFighter(ctx, d.f, ix(d.f), iy(d.f), d.f === me ? 'self' : d.f.team === myTeam ? 'ally' : 'enemy', t, 1);
+      } else if (d.k === 2) this.drawFighter(ctx, game, d.f, ix(d.f), iy(d.f), relOf(d.f), t, 1);
       else if (d.k === 3) this.drawProp(ctx, d.p, myTeam, t);
       else if (d.k === 4) {
         if (d.p.kind === 'gem') drawGem(ctx, d.p.x, d.p.y, 1.4, t + d.p.id, THEME.gem, THEME.gemLight);
@@ -115,7 +135,7 @@ export class Renderer {
       } else if (d.k === 5) this.drawProjectile(ctx, d.p, ix(d.p), iy(d.p), myTeam);
     }
     // 草丛中的己方/可见单位：叠一层半透明“幽灵”，便于辨认
-    for (const f of visibleF) if (f.inBush) this.drawFighter(ctx, f, ix(f), iy(f), f === me ? 'self' : f.team === myTeam ? 'ally' : 'enemy', t, 0.45);
+    for (const f of visibleF) if (f.inBush) this.drawFighter(ctx, game, f, ix(f), iy(f), relOf(f), t, 0.45);
     // 毒雾
     const rect = game.mode.poison?.(game);
     if (rect && rect.active) {
@@ -132,9 +152,14 @@ export class Renderer {
     ctx.restore();
 
     // ---------- 屏幕层 ----------
+    const tags = mes.length > 1 ? ['P1', 'P2', 'P3', 'P4'] : null;
     for (const f of visibleF) {
       const lift = f.dash?.h || 0;
-      drawOverhead(ctx, cam, f, ix(f), iy(f), f === me ? 'self' : f.team === myTeam ? 'ally' : 'enemy', lift);
+      const li = mes.indexOf(f);
+      drawOverhead(ctx, cam, f, ix(f), iy(f), relOf(f), lift, {
+        badge: game.mode.badge?.(game, f), tag: tags && li >= 0 ? tags[li] : null,
+        selfColor: li > 0 ? THEME.self2 : THEME.self, shake: this.effects.ammoShake(f.id),
+      });
     }
     for (const p of game.props) if (p.maxHp) {
       const s = cam.worldToScreen(p.x, p.y - 1.0);
@@ -147,20 +172,44 @@ export class Renderer {
     drawScoreboard(ctx, v, hudInfo, t);
     drawFeed(ctx, v, this.effects.feed);
     drawBanners(ctx, v, this.effects.banners);
-    if (me && !me.alive && !game.result) {
-      if (me.respawnAt != null) drawCenterText(ctx, v, `${Math.ceil(me.respawnAt - game.time)} 秒后复活`, '倒下了！队友正在战斗');
-      else drawCenterText(ctx, v, '你被淘汰了', game.mode.ffa ? '正在观战…' : '等待本回合结束');
+    const dead = mes.filter((m) => !m.alive);
+    if (dead.length && !game.result) {
+      const m = dead[0];
+      const who = mes.length > 1 ? `${tags[mes.indexOf(m)]} ` : '';
+      if (m.respawnAt != null) drawCenterText(ctx, v, `${who}${Math.max(1, Math.ceil(m.respawnAt - game.time))} 秒后复活`, '倒下了！队友正在战斗');
+      else if (dead.length === mes.length) drawCenterText(ctx, v, mes.length > 1 ? '全部被淘汰' : '你被淘汰了', game.mode.ffa ? '正在观战…' : '等待本回合结束');
     }
-    if (me && me.poisoned && me.alive) { ctx.fillStyle = `rgba(80,220,90,${0.12 + Math.sin(t * 6) * 0.05})`; ctx.fillRect(0, 0, v.w, v.h); }
-    if (visual && !game.result) drawControls(ctx, v, visual, me, t);
+    if (mes.some((m) => m.poisoned && m.alive)) { ctx.fillStyle = `rgba(80,220,90,${0.12 + Math.sin(t * 6) * 0.05})`; ctx.fillRect(0, 0, v.w, v.h); }
+    // 受击红边（单人时）
+    if (me && mes.length === 1 && me.alive && game.time - me.lastHurt < 0.35) {
+      const k = 1 - (game.time - me.lastHurt) / 0.35;
+      const g = ctx.createRadialGradient(v.w / 2, v.h / 2, v.h * 0.35, v.w / 2, v.h / 2, v.h * 0.85);
+      g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(255,30,30,${0.35 * k * (me.hp < me.maxHp * 0.3 ? 1.6 : 1)})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, v.w, v.h);
+    }
+    if (visual && !game.result) drawControls(ctx, v, visual, me, t, this.effects.ammoShake(me?.id));
   }
 
-  drawFighter(ctx, f, x, y, rel, t, alpha) {
+  drawWorldMark(ctx, m, t) {
+    if (m.type !== 'zone') return;
+    const col = m.contested ? '255,214,64' : m.owner === 'mine' ? '61,155,255' : m.owner === 'theirs' ? '255,77,94' : '255,255,255';
+    ctx.fillStyle = `rgba(${col},${m.owner || m.contested ? 0.22 : 0.12})`;
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = `rgba(${col},0.85)`; ctx.lineWidth = 0.08;
+    ctx.setLineDash([0.4, 0.25]); ctx.lineDashOffset = -t * 0.6;
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.3); ctx.stroke();
+    ctx.setLineDash([]); ctx.lineDashOffset = 0;
+    if (m.owner) { ctx.globalAlpha = 0.5 + Math.sin(t * 5) * 0.2; ctx.beginPath(); ctx.arc(m.x, m.y, m.r * (0.3 + ((t * 0.8) % 1) * 0.7), 0, 6.3); ctx.stroke(); ctx.globalAlpha = 1; }
+  }
+
+  drawFighter(ctx, game, f, x, y, rel, t, alpha) {
     const ring = rel === 'self' ? THEME.self : rel === 'ally' ? THEME.teamA : THEME.teamB;
     const look = f.facing;
     const lift = f.dash?.h || 0;
-    const hurt = this.t - f.lastHurtSeen < 0.1;
-    drawHero(ctx, f.heroId, f.hero.colors, x, y, { look, moving: f.moving, t: t + f.id, ring, lift, alpha: alpha * (hurt ? 0.7 : 1), superReady: f.superCharge >= 1 && rel === 'self' });
+    const flash = Math.max(0, 1 - (game.time - f.lastHurt) / 0.12); // 受击闪白
+    const kick = this.effects.recoil(f.id);                          // 射击后坐
+    x -= Math.cos(look) * kick * 0.12; y -= Math.sin(look) * kick * 0.12;
+    drawHero(ctx, f.heroId, f.hero.colors, x, y, { look, moving: f.moving, t: t + f.id, ring, lift, alpha, flash, squash: kick, superReady: f.superCharge >= 1 && rel === 'self' });
   }
 
   drawProp(ctx, p, myTeam, t) {
@@ -211,30 +260,52 @@ export class Renderer {
     }
   }
 
-  /** 瞄准指示（按攻击类型画：直线/扇形/抛物落点/冲刺线/放置点） */
-  drawPreview(ctx, f, x, y, pv) {
+  /** 瞄准指示（按攻击类型画：直线/扇形/抛物落点/冲刺线/放置点）；直线与扇形会被墙体截断 */
+  drawPreview(ctx, game, f, x, y, pv) {
     const spec = pv.type === 'super' ? f.hero.super : f.hero.attack;
     const col = pv.type === 'super' ? '255,214,64' : '255,255,255';
     const a = pv.faint ? 0.18 : 0.35;
     const ang = Math.atan2(pv.y, pv.x);
     const dist = Math.hypot(pv.x, pv.y);
+    const map = game.map;
+    const passWalls = spec.breaksWalls && spec.pierce;
+    const ray = (an, L) => (passWalls ? L : castShot(map, x, y, Math.cos(an), Math.sin(an), L));
     ctx.save();
     ctx.fillStyle = `rgba(${col},${a})`; ctx.strokeStyle = `rgba(${col},${a + 0.25})`; ctx.lineWidth = 0.04;
     if (spec.kind === 'lob' || spec.kind === 'deploy' || (spec.kind === 'dash' && spec.leap)) {
-      const tx = x + pv.x, ty = y + pv.y;
+      const range = spec.range || 1;
+      const len = Math.min(range, Math.max(spec.minRange || 0, dist));
+      const tx = x + Math.cos(ang) * len, ty = y + Math.sin(ang) * len;
       ctx.setLineDash([0.15, 0.12]);
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo((x + tx) / 2, (y + ty) / 2 - dist * 0.35, tx, ty); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo((x + tx) / 2, (y + ty) / 2 - len * 0.35, tx, ty); ctx.stroke();
       ctx.setLineDash([]);
       const rad = spec.splash || spec.radius || spec.auraRadius || 0.6;
       ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.3); ctx.fill(); ctx.stroke();
+    } else if (spec.kind === 'dash') {
+      const w = f.r * 2, L = spec.range;
+      const hit = spec.breaksWalls ? L : ray(ang, L);
+      ctx.translate(x, y); ctx.rotate(ang);
+      ctx.fillRect(0, -w / 2, hit, w); ctx.strokeRect(0, -w / 2, hit, w);
     } else if (spec.kind === 'spread' || (spec.kind === 'burst' && spec.spread > 10)) {
       const sp = (spec.spread * Math.PI) / 180 / 2;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, spec.range, ang - sp, ang + sp); ctx.closePath(); ctx.fill(); ctx.stroke();
+      const N = 14;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let i = 0; i <= N; i++) { const an = ang - sp + (2 * sp * i) / N; const L = ray(an, spec.range); ctx.lineTo(x + Math.cos(an) * L, y + Math.sin(an) * L); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
     } else {
       const w = Math.max(0.3, (spec.radius || 0.15) * 2.2), L = spec.range;
+      const hit = ray(ang, L);
       ctx.translate(x, y); ctx.rotate(ang);
-      ctx.fillRect(0, -w / 2, L, w); ctx.strokeRect(0, -w / 2, L, w);
+      ctx.fillRect(0, -w / 2, hit, w); ctx.strokeRect(0, -w / 2, hit, w);
+      if (hit < L - 0.05) { ctx.fillStyle = `rgba(${col},${a * 0.25})`; ctx.fillRect(hit, -w / 2, L - hit, w); }
     }
     ctx.restore();
   }
+}
+
+/** 沿方向射线，返回撞到阻挡子弹的格子前的距离 */
+function castShot(map, x, y, dx, dy, L) {
+  const step = 0.1;
+  for (let d = step; d <= L; d += step) if (map.blocksShotAt(Math.floor(x + dx * d), Math.floor(y + dy * d))) return Math.max(0, d - step);
+  return L;
 }

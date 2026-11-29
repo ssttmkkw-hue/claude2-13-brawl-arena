@@ -26,7 +26,7 @@ export function loadMap(def) {
     if (row.length !== w) throw new Error(`地图 ${def.name} 第 ${i} 行宽度 ${row.length} ≠ ${w}`);
   }
   const tiles = new Uint8Array(w * h);
-  const markers = { spawnA: [], spawnB: [], spawn: [], gemMine: [], powerBox: [] };
+  const markers = { spawnA: [], spawnB: [], spawn: [], gemMine: [], powerBox: [], zone: [] };
   for (let r = 0; r < h; r++) {
     for (let c = 0; c < w; c++) {
       const ch = rows[r][c];

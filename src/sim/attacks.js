@@ -54,7 +54,11 @@ export function resolveAim(game, f, spec, aim) {
 // ---------- 主动作 ----------
 export function tryAttack(game, f, aim) {
   const h = f.hero;
-  if (f.cooldown > 0 || f.ammo < 1 || f.burst || f.dash) return false;
+  if (f.cooldown > 0 || f.ammo < 1 || f.burst || f.dash) {
+    // 没子弹的反馈（节流）：渲染层让弹药条抖动 + 提示音
+    if (f.ammo < 1 && !f.burst && !f.dash && game.time - (f.lastNoAmmo || -9) > 0.35) { f.lastNoAmmo = game.time; game.emit('noAmmo', { id: f.id }); }
+    return false;
+  }
   const v = resolveAim(game, f, h.attack, aim);
   f.ammo -= 1;
   f.cooldown = h.attackCooldown;
@@ -234,7 +238,10 @@ export function applyDamage(game, target, amount, src, { isSuper = false, charge
   }
   if (src && src.kind === 'fighter') {
     src.damageDealt += amount;
-    if (!isSuper && src.alive) src.superCharge = Math.min(1, src.superCharge + charge);
+    if (!isSuper && src.alive && charge > 0 && src.superCharge < 1) {
+      src.superCharge = Math.min(1, src.superCharge + charge);
+      if (src.superCharge >= 1) game.emit('superReady', { id: src.id });
+    }
   }
   game.emit('damage', { id: target.id, x: target.x, y: target.y, amount, by: src?.id, team: target.team });
   if (target.hp <= 0) {

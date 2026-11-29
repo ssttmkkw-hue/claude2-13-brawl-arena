@@ -50,6 +50,8 @@ export class Sfx {
       case 'ko': this.tone('square', 600, 150, 0.3, 0.15 * v); break;
       case 'lose_life': this.tone('sawtooth', 400, 60, 0.6, 0.2 * v); break;
       case 'alert': this.tone('square', 880, 880, 0.1, 0.15 * v); this.tone('square', 880, 880, 0.1, 0.15 * v, 0.15); break;
+      case 'ready': [660, 880, 1320].forEach((f, i) => this.tone('triangle', f, f * 1.02, 0.12, 0.2 * v, i * 0.07)); break;
+      case 'empty': this.tone('square', 160, 140, 0.05, 0.12 * v); this.tone('square', 160, 140, 0.05, 0.1 * v, 0.07); break;
       case 'click': this.tone('triangle', 600, 900, 0.05, 0.15 * v); break;
       case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.2, 0.25 * v, i * 0.12)); break;
       case 'lose': [392, 330, 262].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.3, 0.25 * v, i * 0.18)); break;

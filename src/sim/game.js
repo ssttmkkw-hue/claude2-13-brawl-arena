@@ -185,11 +185,33 @@ export class Game {
   /** 环境伤害（毒圈等） */
   hurt(f, amount, src = null) { applyDamage(this, f, amount, src); }
 
+  /**
+   * 用快照覆盖本地状态（联网客户端的“镜像 Game”：不跑规则，只承载服务器状态供渲染/HUD 读取）。
+   * mapChanges 为增量（服务器只发上次之后的新变化）。
+   */
+  applySnapshot(s) {
+    this.tick = s.tick; this.time = s.time; this.result = s.result;
+    if (s.modeState) this.modeState = s.modeState;
+    const byId = new Map(this.fighters.map((f) => [f.id, f]));
+    for (const sf of s.fighters) {
+      const f = byId.get(sf.id);
+      if (!f) continue;
+      const { dashing, dashH, hidden, ...rest } = sf;
+      if (hidden) { f.vis = rest.vis || f.vis; f.alive = rest.alive; continue; } // 对本队不可见：不下发坐标（防透视）
+      Object.assign(f, rest);
+      f.dash = dashing ? { h: dashH || 0 } : null;
+    }
+    this.projectiles = s.projectiles;
+    this.props = s.props;
+    this.pickups = s.pickups;
+    for (const ch of s.mapChanges || []) this.map.setTile(ch.c, ch.r, ch.id);
+  }
+
   /** 可序列化快照（联网同步 / 回放 / 调试） */
   snapshot() {
     return {
       tick: this.tick, time: this.time, result: this.result, modeState: this.mode.serialize?.(this) ?? this.modeState,
-      fighters: this.fighters.map(({ hero, vis, dash, burst, ...f }) => ({ ...f, vis: { ...vis }, dashing: !!dash })),
+      fighters: this.fighters.map(({ hero, vis, dash, burst, ...f }) => ({ ...f, vis: { ...vis }, dashing: !!dash, dashH: dash?.h || 0 })),
       projectiles: this.projectiles.map(({ hit, ...p }) => p),
       props: this.props.map((p) => ({ ...p })),
       pickups: this.pickups.map((p) => ({ ...p })),
