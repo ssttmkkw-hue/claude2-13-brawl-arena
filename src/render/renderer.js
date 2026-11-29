@@ -1,0 +1,240 @@
+// 渲染层：只读 Game 状态 + 控制器的瞄准预览 + 输入可视状态，画到 Canvas 2D。
+// 世界层用“格”为单位（ctx.scale(ppt)），伪 3D：按底边 y 排序绘制墙体/草丛/单位。
+import { Camera } from './camera.js';
+import { THEME, buildFloorCanvas, drawTall, drawBush } from './theme.js';
+import { drawHero, drawGem } from './sprites.js';
+import { Effects } from './effects.js';
+import { drawScoreboard, drawOverhead, drawControls, drawFeed, drawBanners, drawCenterText } from './hud.js';
+
+const lerp = (a, b, t) => a + (b - a) * t;
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.camera = new Camera();
+    this.effects = new Effects();
+    this.view = { w: 1280, h: 720, scale: 1, dpr: 1, insets: { top: 0, right: 0, bottom: 0, left: 0 } };
+    this.floor = null; this.floorVersion = -1; this.floorMap = null;
+    this.t = 0;
+  }
+
+  /** 视口：cssW/cssH 为 #app 的 CSS 像素尺寸（伪横屏时已交换宽高） */
+  resize(cssW, cssH, insetsPx) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const scale = cssH / 720;
+    this.canvas.style.width = cssW + 'px'; this.canvas.style.height = cssH + 'px';
+    this.canvas.width = Math.round(cssW * dpr); this.canvas.height = Math.round(cssH * dpr);
+    const ins = {};
+    for (const k of ['top', 'right', 'bottom', 'left']) ins[k] = (insetsPx[k] || 0) / scale;
+    this.view = { w: cssW / scale, h: 720, scale, dpr, insets: ins };
+    this.camera.setViewport(this.view.w, this.view.h, 13);
+  }
+
+  resetFor(game) { this.effects.clear(); this.floor = null; this.floorMap = game.map; this.snapNext = true; }
+
+  draw({ game, localId, alpha = 1, preview, visual, dt, paused }) {
+    const ctx = this.ctx, v = this.view, cam = this.camera;
+    if (!paused) { this.t += dt; this.effects.update(dt); }
+    const t = this.t;
+    ctx.setTransform(v.dpr * v.scale, 0, 0, v.dpr * v.scale, 0, 0);
+    ctx.fillStyle = THEME.bg; ctx.fillRect(0, 0, v.w, v.h);
+    if (!game) return;
+    const me = game.fighterById(localId);
+    const myTeam = me ? me.team : 0;
+    const ix = (e) => lerp(e.px ?? e.x, e.x, alpha), iy = (e) => lerp(e.py ?? e.y, e.y, alpha);
+    if (me) cam.follow(ix(me), iy(me), game.map, dt, this.snapNext); else cam.follow(game.map.w / 2, game.map.h / 2, game.map, dt, this.snapNext);
+    this.snapNext = false;
+    if (!this.floor || this.floorVersion !== game.map.version || this.floorMap !== game.map) {
+      this.floor = buildFloorCanvas(game.map, game.markers); this.floorVersion = game.map.version; this.floorMap = game.map;
+    }
+
+    // ---------- 世界层 ----------
+    ctx.save();
+    ctx.translate(v.w / 2 - (cam.x + cam.ox) * cam.ppt, v.h / 2 - (cam.y + cam.oy) * cam.ppt);
+    ctx.scale(cam.ppt, cam.ppt);
+    const map = game.map;
+    const hw = v.w / 2 / cam.ppt, hh = v.h / 2 / cam.ppt;
+    const c0 = Math.floor(cam.x - hw) - 1, c1 = Math.ceil(cam.x + hw) + 1;
+    const r0 = Math.floor(cam.y - hh) - 1, r1 = Math.ceil(cam.y + hh) + 2;
+    // 地图外草地
+    ctx.fillStyle = THEME.outside; ctx.fillRect(c0 - 2, r0 - 2, c1 - c0 + 4, r1 - r0 + 4);
+    ctx.fillStyle = THEME.outsideDots;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (!map.inBounds(c, r) && (c * 7 + r * 13) % 5 === 0) { ctx.beginPath(); ctx.arc(c + 0.5, r + 0.5, 0.12, 0, 6.3); ctx.fill(); }
+    ctx.drawImage(this.floor, 0, 0, map.w, map.h);
+    // 水面波光
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.04;
+    for (let r = Math.max(0, r0); r < Math.min(map.h, r1); r++) for (let c = Math.max(0, c0); c < Math.min(map.w, c1); c++) {
+      if (map.typeAt(c, r).key !== 'water') continue;
+      const o = Math.sin(t * 2 + c + r * 1.7) * 0.15;
+      ctx.beginPath(); ctx.moveTo(c + 0.2 + o, r + 0.4); ctx.lineTo(c + 0.5 + o, r + 0.4); ctx.stroke();
+    }
+
+    // 治疗花灯光环 / 炸弹落点
+    for (const p of game.props) if (p.heal) {
+      ctx.fillStyle = p.team === myTeam ? 'rgba(120,255,160,0.13)' : 'rgba(255,120,120,0.13)';
+      ctx.strokeStyle = p.team === myTeam ? 'rgba(120,255,160,0.6)' : 'rgba(255,120,120,0.6)'; ctx.lineWidth = 0.05;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.auraRadius, 0, 6.3); ctx.fill(); ctx.stroke();
+    }
+    for (const p of game.projectiles) if (p.lob) {
+      ctx.strokeStyle = p.team === myTeam ? 'rgba(61,155,255,0.55)' : 'rgba(255,77,94,0.6)'; ctx.lineWidth = 0.05;
+      ctx.beginPath(); ctx.arc(p.tx, p.ty, p.splash, 0, 6.3); ctx.stroke();
+    }
+    // 瞄准指示
+    if (me && me.alive && preview) this.drawPreview(ctx, me, ix(me), iy(me), preview);
+
+    // 排序绘制
+    const list = [];
+    for (let r = Math.max(0, r0); r < Math.min(map.h, r1); r++) for (let c = Math.max(0, c0); c < Math.min(map.w, c1); c++) {
+      const ty = map.typeAt(c, r);
+      if (ty.tall) list.push({ y: r + 1, k: 0, c, r, key: ty.key });
+      else if (ty.bush) list.push({ y: r + 0.98, k: 1, c, r });
+    }
+    const visibleF = [];
+    for (const f of game.fighters) {
+      if (!f.alive) continue;
+      if (!game.canSee(myTeam, f)) continue;
+      visibleF.push(f);
+      list.push({ y: iy(f), k: 2, f });
+    }
+    for (const p of game.props) list.push({ y: p.y, k: 3, p });
+    for (const p of game.pickups) list.push({ y: p.y, k: 4, p });
+    for (const p of game.projectiles) list.push({ y: iy(p) + (p.lob ? 0.5 : 0), k: 5, p });
+    list.sort((a, b) => a.y - b.y || a.k - b.k);
+    for (const d of list) {
+      if (d.k === 0) drawTall(ctx, d.c, d.r, d.key, map);
+      else if (d.k === 1) {
+        let a = 0.95;
+        if (me && me.alive && Math.hypot(d.c + 0.5 - me.x, d.r + 0.5 - me.y) < 2.4) a = 0.45;
+        drawBush(ctx, d.c, d.r, a, t);
+      } else if (d.k === 2) this.drawFighter(ctx, d.f, ix(d.f), iy(d.f), d.f === me ? 'self' : d.f.team === myTeam ? 'ally' : 'enemy', t, 1);
+      else if (d.k === 3) this.drawProp(ctx, d.p, myTeam, t);
+      else if (d.k === 4) {
+        if (d.p.kind === 'gem') drawGem(ctx, d.p.x, d.p.y, 1.4, t + d.p.id, THEME.gem, THEME.gemLight);
+        else { ctx.save(); ctx.translate(d.p.x, d.p.y - 0.3 - Math.sin(t * 4) * 0.05); ctx.rotate(t); ctx.fillStyle = THEME.cube; ctx.fillRect(-0.15, -0.15, 0.3, 0.3); ctx.restore(); }
+      } else if (d.k === 5) this.drawProjectile(ctx, d.p, ix(d.p), iy(d.p), myTeam);
+    }
+    // 草丛中的己方/可见单位：叠一层半透明“幽灵”，便于辨认
+    for (const f of visibleF) if (f.inBush) this.drawFighter(ctx, f, ix(f), iy(f), f === me ? 'self' : f.team === myTeam ? 'ally' : 'enemy', t, 0.45);
+    // 毒雾
+    const rect = game.mode.poison?.(game);
+    if (rect && rect.active) {
+      ctx.fillStyle = THEME.poison;
+      const X0 = c0 - 2, Y0 = r0 - 2, X1 = c1 + 2, Y1 = r1 + 2;
+      ctx.fillRect(X0, Y0, X1 - X0, rect.y0 - Y0);
+      ctx.fillRect(X0, rect.y1, X1 - X0, Y1 - rect.y1);
+      ctx.fillRect(X0, rect.y0, rect.x0 - X0, rect.y1 - rect.y0);
+      ctx.fillRect(rect.x1, rect.y0, X1 - rect.x1, rect.y1 - rect.y0);
+      ctx.strokeStyle = THEME.poisonEdge; ctx.lineWidth = 0.08;
+      ctx.strokeRect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
+    }
+    this.effects.drawWorld(ctx);
+    ctx.restore();
+
+    // ---------- 屏幕层 ----------
+    for (const f of visibleF) {
+      const lift = f.dash?.h || 0;
+      drawOverhead(ctx, cam, f, ix(f), iy(f), f === me ? 'self' : f.team === myTeam ? 'ally' : 'enemy', lift);
+    }
+    for (const p of game.props) if (p.maxHp) {
+      const s = cam.worldToScreen(p.x, p.y - 1.0);
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(s.x - 26, s.y - 5, 52, 9);
+      ctx.fillStyle = p.team === -1 ? '#ffcf5a' : p.team === myTeam ? THEME.teamA : THEME.teamB;
+      ctx.fillRect(s.x - 25, s.y - 4, 50 * Math.max(0, p.hp / p.maxHp), 7);
+    }
+    this.effects.drawTexts(ctx, cam);
+    const hudInfo = game.mode.hud?.(game, myTeam);
+    drawScoreboard(ctx, v, hudInfo, t);
+    drawFeed(ctx, v, this.effects.feed);
+    drawBanners(ctx, v, this.effects.banners);
+    if (me && !me.alive && !game.result) {
+      if (me.respawnAt != null) drawCenterText(ctx, v, `${Math.ceil(me.respawnAt - game.time)} 秒后复活`, '倒下了！队友正在战斗');
+      else drawCenterText(ctx, v, '你被淘汰了', game.mode.ffa ? '正在观战…' : '等待本回合结束');
+    }
+    if (me && me.poisoned && me.alive) { ctx.fillStyle = `rgba(80,220,90,${0.12 + Math.sin(t * 6) * 0.05})`; ctx.fillRect(0, 0, v.w, v.h); }
+    if (visual && !game.result) drawControls(ctx, v, visual, me, t);
+  }
+
+  drawFighter(ctx, f, x, y, rel, t, alpha) {
+    const ring = rel === 'self' ? THEME.self : rel === 'ally' ? THEME.teamA : THEME.teamB;
+    const look = f.facing;
+    const lift = f.dash?.h || 0;
+    const hurt = this.t - f.lastHurtSeen < 0.1;
+    drawHero(ctx, f.heroId, f.hero.colors, x, y, { look, moving: f.moving, t: t + f.id, ring, lift, alpha: alpha * (hurt ? 0.7 : 1), superReady: f.superCharge >= 1 && rel === 'self' });
+  }
+
+  drawProp(ctx, p, myTeam, t) {
+    if (p.kind === 'powerBox') {
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.05, 0.45, 0.16, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#7a4a22'; ctx.fillRect(p.x - 0.42, p.y - 0.5, 0.84, 0.55);
+      ctx.fillStyle = '#b8783a'; ctx.fillRect(p.x - 0.42, p.y - 0.85, 0.84, 0.4);
+      ctx.fillStyle = THEME.cube; ctx.fillRect(p.x - 0.12, p.y - 0.75, 0.24, 0.24);
+      ctx.strokeStyle = '#4a2a10'; ctx.lineWidth = 0.04; ctx.strokeRect(p.x - 0.42, p.y - 0.85, 0.84, 0.9);
+    } else if (p.kind === 'healTotem') {
+      const col = p.team === myTeam ? '#8dffb0' : '#ff9a9a';
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.3, 0.12, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#8a5a3c'; ctx.fillRect(p.x - 0.05, p.y - 0.8, 0.1, 0.8);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x, p.y - 0.9, 0.2 + Math.sin(t * 5) * 0.03, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillRect(p.x - 0.1, p.y - 0.93, 0.2, 0.06); ctx.fillRect(p.x - 0.03, p.y - 1.0, 0.06, 0.2);
+    }
+  }
+
+  drawProjectile(ctx, p, x, y, myTeam) {
+    const ang = Math.atan2(p.vy || 0, p.vx || 1);
+    switch (p.fx) {
+      case 'bomb': case 'bigbomb': {
+        const big = p.fx === 'bigbomb' ? 1.6 : 1;
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y, 0.18 * big, 0.07 * big, 0, 0, 6.3); ctx.fill();
+        ctx.fillStyle = '#2b2b36'; ctx.beginPath(); ctx.arc(x, y - p.h - 0.2, 0.16 * big, 0, 6.3); ctx.fill();
+        ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x + 0.08 * big, y - p.h - 0.34 * big, 0.05, 0, 6.3); ctx.fill();
+        break;
+      }
+      case 'bolt': case 'lance': {
+        const L = p.fx === 'lance' ? 1.0 : 0.6, W = p.fx === 'lance' ? 0.3 : 0.1;
+        ctx.save(); ctx.translate(x, y - 0.35); ctx.rotate(ang);
+        ctx.fillStyle = p.fx === 'lance' ? 'rgba(184,255,246,0.5)' : 'rgba(127,245,230,0.4)';
+        ctx.fillRect(-L, -W, L, W * 2);
+        ctx.fillStyle = '#e8fffb'; ctx.fillRect(-L * 0.6, -W / 2, L * 0.6 + 0.1, W);
+        ctx.restore(); break;
+      }
+      case 'shard':
+        ctx.save(); ctx.translate(x, y - 0.35); ctx.rotate(ang + this.t * 10);
+        ctx.fillStyle = '#b9a58a'; ctx.beginPath(); ctx.moveTo(0.15, 0); ctx.lineTo(-0.1, 0.12); ctx.lineTo(-0.08, -0.12); ctx.closePath(); ctx.fill();
+        ctx.restore(); break;
+      case 'orb':
+        ctx.fillStyle = 'rgba(255,176,220,0.4)'; ctx.beginPath(); ctx.arc(x, y - 0.35, 0.22, 0, 6.3); ctx.fill();
+        ctx.fillStyle = '#fff0f8'; ctx.beginPath(); ctx.arc(x, y - 0.35, 0.11, 0, 6.3); ctx.fill(); break;
+      default:
+        ctx.strokeStyle = 'rgba(255,179,71,0.5)'; ctx.lineWidth = 0.1;
+        ctx.beginPath(); ctx.moveTo(x, y - 0.35); ctx.lineTo(x - Math.cos(ang) * 0.35, y - 0.35 - Math.sin(ang) * 0.35); ctx.stroke();
+        ctx.fillStyle = '#ffe2a8'; ctx.beginPath(); ctx.arc(x, y - 0.35, 0.1, 0, 6.3); ctx.fill();
+    }
+  }
+
+  /** 瞄准指示（按攻击类型画：直线/扇形/抛物落点/冲刺线/放置点） */
+  drawPreview(ctx, f, x, y, pv) {
+    const spec = pv.type === 'super' ? f.hero.super : f.hero.attack;
+    const col = pv.type === 'super' ? '255,214,64' : '255,255,255';
+    const a = pv.faint ? 0.18 : 0.35;
+    const ang = Math.atan2(pv.y, pv.x);
+    const dist = Math.hypot(pv.x, pv.y);
+    ctx.save();
+    ctx.fillStyle = `rgba(${col},${a})`; ctx.strokeStyle = `rgba(${col},${a + 0.25})`; ctx.lineWidth = 0.04;
+    if (spec.kind === 'lob' || spec.kind === 'deploy' || (spec.kind === 'dash' && spec.leap)) {
+      const tx = x + pv.x, ty = y + pv.y;
+      ctx.setLineDash([0.15, 0.12]);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo((x + tx) / 2, (y + ty) / 2 - dist * 0.35, tx, ty); ctx.stroke();
+      ctx.setLineDash([]);
+      const rad = spec.splash || spec.radius || spec.auraRadius || 0.6;
+      ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.3); ctx.fill(); ctx.stroke();
+    } else if (spec.kind === 'spread' || (spec.kind === 'burst' && spec.spread > 10)) {
+      const sp = (spec.spread * Math.PI) / 180 / 2;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, spec.range, ang - sp, ang + sp); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      const w = Math.max(0.3, (spec.radius || 0.15) * 2.2), L = spec.range;
+      ctx.translate(x, y); ctx.rotate(ang);
+      ctx.fillRect(0, -w / 2, L, w); ctx.strokeRect(0, -w / 2, L, w);
+    }
+    ctx.restore();
+  }
+}

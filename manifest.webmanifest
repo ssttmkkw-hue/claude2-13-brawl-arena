@@ -1,0 +1,10 @@
+{
+  "name": "晶石乱斗场 Brawl Arena",
+  "short_name": "晶石乱斗",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1b1430",
+  "theme_color": "#1b1430",
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

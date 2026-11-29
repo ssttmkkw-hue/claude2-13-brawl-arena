@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>晶石乱斗场 · Brawl Arena</title>
+<meta name="description" content="原创横屏俯视角乱斗：摇杆移动、瞄准射击、超级技能、草丛隐身、宝石争霸！">
+<meta name="theme-color" content="#1b1430">
+<!-- 方案 E：国产浏览器横屏/全屏 meta（新版多数失效，无副作用） -->
+<meta name="screen-orientation" content="landscape">
+<meta name="x5-orientation" content="landscape">
+<meta name="full-screen" content="yes">
+<meta name="x5-fullscreen" content="true">
+<meta name="browsermode" content="application">
+<meta name="x5-page-mode" content="app">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- 方案 D：PWA 清单 orientation=landscape -->
+<link rel="manifest" href="manifest.webmanifest">
+<!-- 分享卡片（部署后 og:image 需改为绝对地址的 PNG/JPG） -->
+<meta property="og:title" content="晶石乱斗场">
+<meta property="og:description" content="原创横屏俯视角乱斗小游戏">
+<meta itemprop="name" content="晶石乱斗场">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="safe-probe"></div>
+
+<!-- 竖屏拦截层（方案 A 纯 CSS 兜底 + JS 控制） -->
+<div id="rotate-overlay">
+  <div class="phone-anim"><div class="phone"></div></div>
+  <h2>请将手机横过来</h2>
+  <p>本游戏仅支持横屏</p>
+  <p class="sub">在微信中无法自动转屏？横握手机，画面会自动旋转。<br>电脑浏览器请把窗口拉宽。</p>
+  <button id="btn-motion" class="btn" hidden>开启重力感应</button>
+</div>
+
+<div id="app">
+  <canvas id="game"></canvas>
+
+  <div id="hud-buttons" hidden>
+    <button id="btn-pause" class="icon-btn" title="暂停 (Esc)">❚❚</button>
+    <button id="btn-fullscreen" class="icon-btn" title="全屏">⛶</button>
+    <button id="btn-mute" class="icon-btn" title="声音">🔊</button>
+  </div>
+
+  <div id="screen-menu" class="screen">
+    <div class="menu-inner">
+      <header><h1>晶石乱斗场</h1><span class="subtitle">BRAWL ARENA · 原创俯视角乱斗</span></header>
+      <section><h3>模式</h3><div id="mode-list" class="row"></div></section>
+      <section><h3>角色</h3><div id="hero-list" class="row"></div><div id="hero-info"></div></section>
+      <footer>
+        <div id="difficulty" class="seg"><span>电脑难度</span>
+          <button data-d="easy">简单</button><button data-d="normal">普通</button><button data-d="hard">困难</button>
+        </div>
+        <button id="btn-start" class="btn big">开始对战</button>
+      </footer>
+      <p class="hint">手机：左半屏拖动移动 · 右下摇杆拖动瞄准、松手射击、轻点自动瞄准 · 星形按钮释放超级技能<br>电脑：WASD 移动 · 鼠标左键射击 · 空格自动瞄准 · 右键/E 超级技能 · F 自动超级技能 · Esc 暂停</p>
+    </div>
+  </div>
+
+  <div id="screen-pause" class="screen dim" hidden>
+    <div class="panel"><h2>已暂停</h2>
+      <button id="btn-resume" class="btn big">继续</button>
+      <button id="btn-restart" class="btn">重新开始</button>
+      <button id="btn-menu" class="btn">返回菜单</button>
+    </div>
+  </div>
+
+  <div id="screen-result" class="screen dim" hidden>
+    <div class="panel wide"><h2 id="result-title"></h2><p id="result-reason"></p>
+      <table id="result-table"></table>
+      <div class="row center"><button id="btn-again" class="btn big">再来一局</button><button id="btn-result-menu" class="btn">返回菜单</button></div>
+    </div>
+  </div>
+</div>
+
+<noscript>需要启用 JavaScript</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

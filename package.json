@@ -1,0 +1,12 @@
+{
+  "name": "brawl-arena",
+  "version": "0.1.0",
+  "private": true,
+  "description": "原创横屏俯视角乱斗模板（HTML5 Canvas，零依赖）",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/sim.test.mjs"
+  },
+  "license": "UNLICENSED"
+}
