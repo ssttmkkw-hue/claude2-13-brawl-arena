@@ -138,6 +138,8 @@ guard.on('change', (s) => {
   renderer.resize(s.width, s.height, s.insets);
   if (!s.playable) for (const d of allDevices) d.cancelAll(); // 竖屏：取消所有拖拽
   document.body.classList.toggle('fs', OrientationGuard.isFullscreen());
+  // 矮屏（手机横屏）紧凑排版：按“画面”高度判断，不能用 CSS 媒体查询（伪横屏时媒体查询看到的是竖窗口）
+  document.body.classList.toggle('compact', s.height < 520);
 });
 guard.start();
 renderer.resize(guard.state.width || innerWidth, guard.state.height || innerHeight, guard.state.insets);

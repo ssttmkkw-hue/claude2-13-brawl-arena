@@ -1,6 +1,6 @@
-// 联网协议草案（尚未接入真实网络）。
-// 推荐架构：Node + WebSocket 权威服务器运行同一份 src/sim + src/modes + src/world；
-// 客户端只发命令，服务器按固定 tick 推进并广播快照（或增量）。
+// 联网协议（局域网 v0，已实现）。详见 docs/NETWORK.md。
+// 架构：Node + WebSocket 权威服务器运行同一份 src/sim + src/modes + src/world + src/ai；
+// 客户端只发命令，服务器按固定 tick 推进并广播快照（按队伍过滤看不见的敌人）。
 export const PROTOCOL_VERSION = 1;
 
 // 实现：server/rooms.js（服务器）、src/net/remote-session.js + src/net/online.js（客户端）。所有消息为 JSON，字段 t = 类型。

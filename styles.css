@@ -134,3 +134,19 @@ footer { align-items: flex-end; }
 #ol-status { margin: 0; min-height: 1.4em; color: #ffd23f; font-size: calc(var(--u) * 2); }
 #ol-room p { margin: 0; font-size: calc(var(--u) * 2.2); }
 #pause-note { margin: 0 0 calc(var(--u) * 1); opacity: 0.75; font-size: calc(var(--u) * 2); }
+
+/* ---------- 第 3 轮：矮屏紧凑排版（body.compact 由 main.js 按画面高度设置） ---------- */
+.compact-only { display: none; }
+body.compact .compact-only { display: inline; }
+body.compact .mode-desc { display: none; }
+body.compact .mode-card { grid-template-columns: 1fr; padding: calc(var(--u) * 1.2); }
+body.compact .mode-name { font-size: calc(var(--u) * 3.4); }
+body.compact .tag { justify-self: start; font-size: calc(var(--u) * 2.4); }
+body.compact #hero-info { font-size: calc(var(--u) * 2.9); }
+body.compact #hero-info span { font-size: calc(var(--u) * 2.6); }
+body.compact #hero-info .mode-line { color: #ffe08a; }
+body.compact .hint { font-size: calc(var(--u) * 2.2); }
+body.compact .hero-name { font-size: calc(var(--u) * 3.2); }
+body.compact .hero-role { font-size: calc(var(--u) * 2.3); }
+body.compact .seg { font-size: calc(var(--u) * 2.7); }
+body.compact .seg button { padding: calc(var(--u) * 1) calc(var(--u) * 1.8); }

@@ -54,6 +54,12 @@ export default {
     };
   },
   poison(game) { return game.modeState.rect; },
+  /** AI 主动交战距离：前期（毒雾出现前后一段时间）以拆箱发育为主，只在被打或贴脸时还手 */
+  aiEngageRange(game, f, atk) {
+    const provoked = game.time - f.lastHurt < 3;
+    if (game.time < POISON_START + 20 && !provoked) return atk.range * 0.6;
+    return provoked ? atk.range + 3 : atk.range + 1.5;
+  },
   aiGoal(game, f, brain) {
     const rect = game.modeState.rect;
     const cx = game.map.w / 2, cy = game.map.h / 2;

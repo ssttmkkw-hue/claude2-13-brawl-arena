@@ -17,6 +17,15 @@ export const ENV = {
 const LOCK_DETECT_DELAY = 800;   // 横拿后窗口 0.8s 仍为竖 → 判定被 App 锁住
 const MOTION_TIMEOUT = 1500;     // 1.5s 内没有重力数据 → 显示“开启重力感应”按钮（iOS）
 const ORIENTATION_RECHECK = 300; // orientationchange 后窗口尺寸延迟更新
+const KEYBOARD_SETTLE = 350;     // 软键盘收起后窗口尺寸恢复需要时间
+
+/** 当前是否有文本输入框聚焦（触屏上意味着软键盘可能弹起） */
+export function isEditing() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName;
+  return el.isContentEditable || tag === 'TEXTAREA' || (tag === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset|color|file|image)$/i.test(el.type));
+}
 
 export class OrientationGuard extends Emitter {
   constructor({ app, overlay, motionButton, probe }) {
@@ -34,6 +43,7 @@ export class OrientationGuard extends Emitter {
   start() {
     window.addEventListener('resize', this.evaluate);
     window.addEventListener('orientationchange', () => {
+      if (isEditing()) document.activeElement.blur(); // 真转屏：收起键盘，解除冻结
       this.evaluate();
       setTimeout(this.evaluate, ORIENTATION_RECHECK);
       setTimeout(this.evaluate, ORIENTATION_RECHECK * 2);
@@ -50,6 +60,11 @@ export class OrientationGuard extends Emitter {
       }, MOTION_TIMEOUT);
     }
     this.motionButton?.addEventListener('click', () => this.requestMotionPermission());
+    // 软键盘：收起（失焦）后窗口尺寸会延迟恢复，多查两次
+    document.addEventListener('focusout', () => {
+      setTimeout(this.evaluate, KEYBOARD_SETTLE);
+      setTimeout(this.evaluate, KEYBOARD_SETTLE * 2);
+    });
     this.evaluate();
   }
 
@@ -71,10 +86,18 @@ export class OrientationGuard extends Emitter {
     if (Math.abs(x) > 6 && Math.abs(x) > Math.abs(y) + 2) tilt = x > 0 ? 90 : -90; // 横拿
     else if (Math.abs(y) > 6 && Math.abs(y) > Math.abs(x) + 2) tilt = 0;           // 竖拿
     // 平放：保持上一次状态
-    if (tilt !== this.tilt) { this.tilt = tilt; this.evaluate(); }
+    if (tilt !== this.tilt) {
+      this.tilt = tilt;
+      if (tilt === 0 && isEditing()) document.activeElement.blur(); // 竖着拿回来：收起键盘，立即拦截
+      this.evaluate();
+    }
   }
 
   evaluate() {
+    // 软键盘弹起时窗口高度骤减：竖窗口可能“看起来”变成横的，伪横屏也会被误判为正常横屏。
+    // 触屏设备上输入框聚焦期间冻结方向判定（保持上一次状态），失焦后再重新判断。
+    // 注意：只冻结“已可玩”的状态——若此前是竖屏拦截，键盘弹起也不会解除拦截。
+    if (ENV.isTouch && isEditing() && this.state.width) return;
     const w = window.innerWidth, h = window.innerHeight;
     const portraitWindow = h > w; // 关键经验 1：用宽高比判断
     let forced = this.forced;

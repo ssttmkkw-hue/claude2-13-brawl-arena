@@ -115,7 +115,46 @@ try {
       const a = await page.evaluate(() => window.__game.time); await page.waitForTimeout(500);
       const b = await page.evaluate(() => window.__game.time);
       check('wechat upright again → paused', a === b && await page.evaluate(() => document.body.classList.contains('is-portrait')));
+      // 反方向横拿（-90°）：同样转画面，触摸换算方向相反：cx = y, cy = H - x
+      await motion(-9.8, 0); await page.waitForTimeout(1000);
+      const tf = await page.evaluate(() => document.querySelector('#app').style.transform);
+      check('wechat -90 forced landscape', tf.includes('rotate(-90deg)') && !(await page.evaluate(() => document.body.classList.contains('is-portrait'))), tf);
+      const H = 844;
+      const toScreen2 = (x, y) => ({ x: y, y: H - x });
+      const yA = await page.evaluate(() => window.__game.fighters.find((f) => !f.isBot).y);
+      const t0 = toScreen2(120, 300);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...t0, id: 2 }] });
+      for (let i = 1; i <= 6; i++) { const s = toScreen2(120, 300 - i * 10); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...s, id: 2 }] }); await page.waitForTimeout(30); }
+      await page.waitForTimeout(800);
+      const yB = await page.evaluate(() => window.__game.fighters.find((f) => !f.isBot).y);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      check('wechat -90 touch coords converted (moves up)', yB < yA - 0.5, `${yA.toFixed(2)}→${yB.toFixed(2)}`);
     }
+    await ctx.close();
+  }
+  // 4. 软键盘：伪横屏下聚焦输入框，窗口被键盘压扁成“横的”也不能误判（冻结方向判定），失焦后恢复
+  {
+    const ua = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0 Mobile Safari/537.36 XWEB/1160 MicroMessenger/8.0.47';
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: ua });
+    const page = await ctx.newPage(); watch(page, 'keyboard');
+    await page.goto(URL); await page.waitForTimeout(400);
+    await page.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 9.8, y: 0, z: 0 } })));
+    await page.waitForTimeout(1100);
+    await page.evaluate(() => { document.querySelector('#btn-online').click(); document.querySelector('#ol-name').focus(); });
+    // 键盘弹起：窗口变成 390×300（宽>高），但屏幕方向仍是竖的（不触发 orientationchange）——用 CDP 精确模拟
+    const kcdp = await ctx.newCDPSession(page);
+    const metrics = (h) => kcdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: h, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'portraitPrimary', angle: 0 } });
+    await metrics(300); await page.waitForTimeout(400);
+    const frozen = await page.evaluate(() => document.body.classList.contains('forced-landscape') && document.querySelector('#app').style.transform.includes('rotate(90deg)'));
+    check('keyboard open keeps forced landscape (frozen)', frozen);
+    await metrics(844);
+    await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(900);
+    check('keyboard closed → still forced landscape', await page.evaluate(() => document.body.classList.contains('forced-landscape')));
+    // 竖着拿回来：即使输入框聚焦也要立即拦截（自动收起键盘）
+    await page.evaluate(() => document.querySelector('#ol-name').focus());
+    await page.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 0, y: 9.8, z: 0 } })));
+    await page.waitForTimeout(300);
+    check('upright while typing → blocked', await page.evaluate(() => document.body.classList.contains('is-portrait') && !document.querySelector('input:focus')));
     await ctx.close();
   }
 } finally {

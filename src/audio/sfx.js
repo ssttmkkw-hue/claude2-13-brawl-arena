@@ -40,6 +40,13 @@ export class Sfx {
       case 'shoot_bomb': this.tone('sine', 300, 600, 0.15, 0.25 * v); break;
       case 'shoot_shard': this.noiseHit(0.1, 0.4 * v, 900); break;
       case 'shoot_orb': this.tone('triangle', 700, 1100, 0.1, 0.2 * v); break;
+      case 'shoot_blade': this.tone('triangle', 500, 900, 0.12, 0.16 * v); this.noiseHit(0.08, 0.15 * v, 3000); break;
+      case 'shoot_slash': this.noiseHit(0.1, 0.45 * v, 4000); this.tone('sawtooth', 900, 300, 0.08, 0.1 * v); break;
+      case 'shoot_ice': this.tone('sine', 1800, 1200, 0.1, 0.14 * v); this.tone('triangle', 2400, 1600, 0.08, 0.08 * v, 0.03); break;
+      case 'freeze': this.tone('sine', 2000, 600, 0.35, 0.2 * v); this.noiseHit(0.3, 0.2 * v, 5000); break;
+      case 'cloak': this.tone('sine', 600, 200, 0.3, 0.18 * v); break;
+      case 'catch': this.tone('triangle', 1000, 1300, 0.04, 0.1 * v); break;
+      case 'shoot_kick': this.tone('sine', 160, 60, 0.12, 0.35 * v); this.noiseHit(0.06, 0.3 * v, 1500); break;
       case 'super': this.tone('sawtooth', 200, 900, 0.3, 0.2 * v); this.tone('square', 400, 1600, 0.25, 0.1 * v, 0.05); break;
       case 'hit': this.tone('square', 900, 600, 0.05, 0.12 * v); break;
       case 'hurt': this.tone('square', 180, 90, 0.12, 0.2 * v); break;

@@ -8,6 +8,17 @@ import { updateVisibility } from './visibility.js';
 
 export const SIM_STEP = 1 / 60;
 
+/** 当前移动速度（格/秒）：眩晕为 0，减速按倍率。联网客户端预测也用它，保证与服务器一致 */
+export function fighterSpeed(f, time) {
+  if (f.stunUntil > time) return 0;
+  return f.hero.speed * (f.slowUntil > time ? f.slowMul : 1);
+}
+/** 移动输入归一化（摇杆斜推不超过 1） */
+export function clampMove(mx = 0, my = 0) {
+  const l = Math.hypot(mx, my);
+  return l > 1 ? { x: mx / l, y: my / l } : { x: mx, y: my };
+}
+
 export class Game {
   /**
    * @param {object} o
@@ -47,6 +58,7 @@ export class Game {
       gems: 0, cubes: 0, facing: -Math.PI / 2, aimTimer: 0, moving: false,
       lastHurt: -99, lastAttack: -99, reveal: 0, inBush: false, vis: {},
       kills: 0, deaths: 0, damageDealt: 0, rank: null, poisoned: false,
+      slowUntil: 0, slowMul: 1, stunUntil: 0, cloakUntil: 0, // 状态效果（到期时间，秒）
     };
     this.fighters.push(f);
     return f;
@@ -76,7 +88,7 @@ export class Game {
   }
   respawn(f) {
     this.placeAtSpawn(f);
-    Object.assign(f, { alive: true, hp: f.maxHp, ammo: f.hero.ammo.max, respawnAt: null, lastHurt: -99, dash: null, burst: null, reveal: 0 });
+    Object.assign(f, { alive: true, hp: f.maxHp, ammo: f.hero.ammo.max, respawnAt: null, lastHurt: -99, dash: null, burst: null, reveal: 0, slowUntil: 0, stunUntil: 0, cloakUntil: 0 });
     this.emit('respawn', { id: f.id, x: f.x, y: f.y });
   }
 
@@ -130,19 +142,21 @@ export class Game {
       f.hp = Math.min(f.maxHp, f.hp + f.maxHp * RULES.regenRate * dt);
     }
     if (f.dash) { updateDash(this, f, dt); f.moving = true; return; }
+    if (f.stunUntil > this.time) { f.moving = false; return; } // 眩晕：不能移动/出手
     let mx = cmd.mx || 0, my = cmd.my || 0;
     const l = Math.hypot(mx, my);
     if (l > 1) { mx /= l; my /= l; }
     f.moving = l > 0.05;
     if (f.moving) {
-      const sp = h.speed;
+      const sp = fighterSpeed(f, this.time);
       const res = this.map.moveCircle(f.x, f.y, f.r, mx * sp * dt, my * sp * dt);
       f.x = res.x; f.y = res.y;
       if (f.aimTimer <= 0) f.facing = Math.atan2(my, mx);
     }
     if (f.burst) updateBurst(this, f, dt);
-    if (cmd.attack) tryAttack(this, f, cmd.attack);
-    if (cmd.super) trySuper(this, f, cmd.super);
+    // 模式可以拦截出手（例如带球时攻击键 = 射门）
+    if (cmd.attack && !this.mode.interceptAction?.(this, f, 'attack', cmd.attack)) tryAttack(this, f, cmd.attack);
+    if (cmd.super && !this.mode.interceptAction?.(this, f, 'super', cmd.super)) trySuper(this, f, cmd.super);
   }
 
   updateProps(dt) {

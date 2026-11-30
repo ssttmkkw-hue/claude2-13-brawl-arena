@@ -73,7 +73,9 @@ export class Screens {
       ? 'P1：WASD 移动 · 鼠标左键/空格 射击 · 右键/E/F 超级技能（也可用第 2 个手柄）<br>P2：方向键移动 · Enter 或 / 射击（自动瞄准）· 右Shift 或 . 超级技能（第 1 个手柄优先给 P2）'
       : '手机：左半屏拖动移动 · 右下摇杆拖动瞄准、松手射击、轻点自动瞄准 · 星形按钮释放超级技能<br>电脑：WASD 移动 · 鼠标左键射击 · 空格自动瞄准 · 右键/E 超级技能 · F 自动超级技能 · Esc 暂停 · 支持手柄';
     const h = HEROES[this.sel.hero];
-    $('#hero-info').innerHTML = `<b>${h.name}</b> · ${h.title}　生命 ${h.hp}<br><span>${h.desc}</span>`;
+    const m = MODES[this.sel.mode];
+    $('#hero-info').innerHTML = `<b>${h.name}</b> · ${h.title}　生命 ${h.hp}<br><span>${h.desc}</span>`
+      + `<br class="compact-only"><span class="compact-only mode-line">【${m.name}】${m.desc}</span>`; // 矮屏幕：模式说明挪到这里显示
   }
   show(name) {
     for (const s of ['menu', 'pause', 'result', 'online']) $('#screen-' + s).hidden = s !== name;

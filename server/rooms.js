@@ -156,7 +156,8 @@ class RoomMatch {
       const fighters = base.fighters.map((f) => (f.team === team || f.vis[team]) ? f
         : { id: f.id, team: f.team, alive: f.alive, hidden: 1, vis: f.vis, gems: f.gems, bounty: f.bounty, kills: f.kills, deaths: f.deaths, damageDealt: f.damageDealt, rank: f.rank, cubes: f.cubes });
       const hiddenIds = new Set(fighters.filter((f) => f.hidden).map((f) => f.id));
-      const evs = events.filter((e) => !(hiddenIds.has(e.id) && (e.type === 'attack' || e.type === 'damage')));
+      // 防透视：看不见的敌人产生的带坐标事件（攻击、受伤、横扫、隐身、眩晕、接镖……）一律不发，只保留阵亡（击杀播报需要）
+      const evs = events.filter((e) => !(hiddenIds.has(e.id) && e.type !== 'death'));
       c.conn.send({ t: MSG.SNAPSHOT, ack: this.ctrl.get(c.id)?.lastSeq ?? 0, state: { ...base, fighters }, events: evs });
     }
   }

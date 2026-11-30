@@ -46,7 +46,9 @@ export class BotBrain {
       const s = d - (1 - e.hp / e.maxHp) * 2.5 + (game.map.lineOfShot(f.x, f.y, e.x, e.y) ? 0 : 3) - (focused.get(e.id) || 0) * this.d.focus + (e.gems || 0) * -0.3;
       if (s < tScore) { tScore = s; target = e; }
     }
-    if (target && Math.hypot(target.x - f.x, target.y - f.y) > atk.range + 4) target = null; // 太远的敌人先不管
+    // 太远的敌人先不管；模式可调整“主动交战距离”（如荒野求生前期先发育）
+    const engage = game.mode.aiEngageRange?.(game, f, atk) ?? atk.range + 4;
+    if (target && Math.hypot(target.x - f.x, target.y - f.y) > engage) target = null;
     // 混战：不主动远距离追打血比自己厚的人（让荒野求生节奏更像“发育 → 决战”）
     if (target && game.mode.ffa && Math.hypot(target.x - f.x, target.y - f.y) > atk.range + 0.5 && target.hp > f.hp && f.lastHurt < game.time - 2) target = null;
     this.bb?.targets.set(f.id, target ? target.id : null);
@@ -144,6 +146,7 @@ export class BotBrain {
     if (this.stuckT > 0.5) { this.jiggle = { a: this.rng.range(0, Math.PI * 2), t: 0.4 }; this.stuckT = 0; this.path = null; }
     if (this.jiggle) { mv = { x: Math.cos(this.jiggle.a), y: Math.sin(this.jiggle.a) }; this.jiggle.t -= dt; if (this.jiggle.t <= 0) this.jiggle = null; }
     cmd.mx = mv.x; cmd.my = mv.y;
+    game.mode.aiPost?.(game, f, cmd, this); // 模式最后修正（例如带球时改为射门）
     return cmd;
   }
 

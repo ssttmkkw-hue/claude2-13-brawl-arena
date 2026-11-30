@@ -2,7 +2,7 @@
 //  - “镜像 Game”：用服务器给的 modeId + roster + seed 构造同一个 Game，但不跑规则，只承载快照。
 //  - 其他单位：快照插值（渲染时间 = 服务器时间 - INTERP_DELAY），复用渲染层的 px/py + alpha 插值。
 //  - 自己：本地移动预测 + 按 ack 序号重放未确认的输入（服务器每 tick 消费一条输入）。
-import { SIM_STEP } from '../sim/game.js';
+import { SIM_STEP, fighterSpeed, clampMove } from '../sim/game.js';
 import { buildGame } from '../match.js';
 import { MSG, encodeCommand } from './protocol.js';
 
@@ -62,7 +62,8 @@ export class RemoteSession {
     const me = this.game.fighterById(this.fighterId);
     let x = sf.x, y = sf.y;
     for (const p of this.pending) {
-      const r = this.game.map.moveCircle(x, y, me.r, p.mx * me.hero.speed * SIM_STEP, p.my * me.hero.speed * SIM_STEP);
+      const v = clampMove(p.mx, p.my), sp = fighterSpeed(me, this.game.time);
+      const r = this.game.map.moveCircle(x, y, me.r, v.x * sp * SIM_STEP, v.y * sp * SIM_STEP);
       x = r.x; y = r.y;
     }
     // 误差小时平滑吸收，避免抖动；误差大（被击退等）直接对齐
@@ -84,7 +85,8 @@ export class RemoteSession {
         if (this.pending.length > 120) this.pending.shift();
         const me = g.fighterById(this.fighterId);
         if (this.pred && me && me.alive) {
-          const r = g.map.moveCircle(this.pred.x, this.pred.y, me.r, cmd.mx * me.hero.speed * SIM_STEP, cmd.my * me.hero.speed * SIM_STEP);
+          const v = clampMove(cmd.mx, cmd.my), sp = fighterSpeed(me, g.time);
+          const r = g.map.moveCircle(this.pred.x, this.pred.y, me.r, v.x * sp * SIM_STEP, v.y * sp * SIM_STEP);
           this.pred.x = r.x; this.pred.y = r.y;
           if ((cmd.mx || cmd.my) && me.aimTimer <= 0) me.facing = Math.atan2(cmd.my, cmd.mx);
           me.moving = !!(cmd.mx || cmd.my);

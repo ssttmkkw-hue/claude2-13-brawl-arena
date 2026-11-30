@@ -1,11 +1,11 @@
 // 粒子与飘字特效：由 sim 事件驱动（渲染层只读事件，不改游戏状态）
 import { THEME } from './theme.js';
 
-const FX_COLOR = { pellet: '#ffb347', bolt: '#7ff5e6', lance: '#b8fff6', bomb: '#ffcf5a', bigbomb: '#ff8a3d', shard: '#b9a58a', orb: '#ffb0dc', slam: '#ffd23f', charge: '#cfd8e3' };
+const FX_COLOR = { pellet: '#ffb347', bolt: '#7ff5e6', lance: '#b8fff6', bomb: '#ffcf5a', bigbomb: '#ff8a3d', shard: '#b9a58a', orb: '#ffb0dc', slam: '#ffd23f', charge: '#cfd8e3', blade: '#ffe08a', slash: '#ff5c8a', shadow: '#8f6bd6', ice: '#bfeeff', icebomb: '#d8f6ff' };
 
 export class Effects {
-  constructor() { this.parts = []; this.texts = []; this.rings = []; this.feed = []; this.banners = []; this.kicks = new Map(); this.shakes = new Map(); this.punch = 0; }
-  clear() { this.parts.length = 0; this.texts.length = 0; this.rings.length = 0; this.feed.length = 0; this.banners.length = 0; this.kicks.clear(); this.shakes.clear(); }
+  constructor() { this.parts = []; this.texts = []; this.rings = []; this.arcs = []; this.feed = []; this.banners = []; this.kicks = new Map(); this.shakes = new Map(); this.punch = 0; }
+  clear() { this.arcs.length = 0; this.parts.length = 0; this.texts.length = 0; this.rings.length = 0; this.feed.length = 0; this.banners.length = 0; this.kicks.clear(); this.shakes.clear(); }
   /** 射击后坐量 0..1（渲染角色时后移 + 压扁） */
   recoil(id) { return this.kicks.get(id) || 0; }
   /** 没子弹时弹药条抖动量 0..1 */
@@ -107,6 +107,32 @@ export class Effects {
           sfx?.play('alert', 0.8);
           break;
         }
+        case 'sweep': {
+          const f = game.fighterById(e.id);
+          if (!f || visibleTo(f)) this.arcs.push({ x: e.x, y: e.y - 0.3, a: e.a, r: e.r, arc: (e.arc * Math.PI) / 180, color: FX_COLOR[e.fx] || '#fff', life: 0.18, max: 0.18 });
+          break;
+        }
+        case 'stun':
+          this.ring(e.x, e.y, 0.9, '#bfeeff', 0.4);
+          if (isLocal(e.id)) { this.text(e.x, e.y - 1.7, '冻住了！', '#bfeeff', 22, 0.9); sfx?.play('freeze', 0.8); }
+          break;
+        case 'cloak': {
+          const f = game.fighterById(e.id);
+          this.burst(e.x, e.y - 0.4, '#8f6bd6', 14, 2.5, 0.5, 0.1);
+          if (f && f.team === myTeam) sfx?.play('cloak', isLocal(e.id) ? 0.9 : 0.4);
+          break;
+        }
+        case 'catch': if (isLocal(e.id)) sfx?.play('catch', 0.4); break;
+        case 'goal': {
+          const mine = e.team === myTeam;
+          this.banner(mine ? '进球！我方得分' : '失球！敌方得分', mine ? THEME.teamA : THEME.teamB, 2);
+          this.ring(e.x, e.y, 2.5, '#9ff3ff', 0.7); this.burst(e.x, e.y, '#9ff3ff', 30, 6, 0.8, 0.12);
+          sfx?.play(mine ? 'win' : 'alert', 0.7);
+          break;
+        }
+        case 'kick': this.burst(e.x, e.y - 0.3, e.super ? '#ffd23f' : '#9ff3ff', e.super ? 14 : 6, 3, 0.3, 0.08); break;
+        case 'ballPickup': this.ring(e.x, e.y, 0.7, '#9ff3ff', 0.3); if (isLocal(e.id)) sfx?.play('gem', 0.7); break;
+        case 'kickoff': this.banner('开球！', '#fff', 1.2); break;
         case 'roundStart': this.banner(`第 ${e.round} 回合`, '#fff', 1.8); break;
       }
     }
@@ -118,6 +144,8 @@ export class Effects {
     for (const p of this.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; }
     for (const t of this.texts) { t.life -= dt; t.y -= dt * 0.9; }
     for (const r of this.rings) r.life -= dt;
+    for (const a of this.arcs) a.life -= dt;
+    this.arcs = this.arcs.filter((a) => a.life > 0);
     for (const f of this.feed) f.t -= dt;
     for (const b of this.banners) b.life -= dt;
     this.parts = this.parts.filter((p) => p.life > 0);
@@ -128,6 +156,16 @@ export class Effects {
   }
 
   drawWorld(ctx) {
+    for (const a of this.arcs) { // 近战斩击：一道快速扫过的弧光
+      const k = 1 - a.life / a.max;
+      ctx.globalAlpha = Math.min(1, (a.life / a.max) * 1.6);
+      ctx.strokeStyle = a.color; ctx.lineWidth = 0.22 * (1 - k) + 0.05; ctx.lineCap = 'round';
+      const from = a.a - a.arc / 2, to = from + a.arc * Math.min(1, 0.35 + k * 1.3);
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r * (0.75 + 0.2 * k), from, to); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.05;
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r * (0.7 + 0.2 * k), from, to); ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
     for (const r of this.rings) {
       const k = 1 - r.life / r.max;
       ctx.globalAlpha = r.life / r.max;

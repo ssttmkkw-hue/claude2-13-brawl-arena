@@ -2,7 +2,7 @@
 // 世界层用“格”为单位（ctx.scale(ppt)），伪 3D：按底边 y 排序绘制墙体/草丛/单位。
 import { Camera } from './camera.js';
 import { THEME, buildFloorCanvas, drawTall, drawBush } from './theme.js';
-import { drawHero, drawGem } from './sprites.js';
+import { drawHero, drawGem, star } from './sprites.js';
 import { Effects } from './effects.js';
 import { drawScoreboard, drawOverhead, drawControls, drawFeed, drawBanners, drawCenterText } from './hud.js';
 
@@ -88,7 +88,8 @@ export class Renderer {
       ctx.beginPath(); ctx.moveTo(c + 0.2 + o, r + 0.4); ctx.lineTo(c + 0.5 + o, r + 0.4); ctx.stroke();
     }
     // 模式地面标记（占领区等）
-    for (const m of game.mode.worldMarks?.(game, myTeam) || []) this.drawWorldMark(ctx, m, t);
+    const marks = game.mode.worldMarks?.(game, myTeam) || [];
+    for (const m of marks) if (!m.sorted) this.drawWorldMark(ctx, m, t);
 
     // 治疗花灯光环 / 炸弹落点
     for (const p of game.props) if (p.heal) {
@@ -120,6 +121,7 @@ export class Renderer {
     for (const p of game.props) list.push({ y: p.y, k: 3, p });
     for (const p of game.pickups) list.push({ y: p.y, k: 4, p });
     for (const p of game.projectiles) list.push({ y: iy(p) + (p.lob ? 0.5 : 0), k: 5, p });
+    for (const m of marks) if (m.sorted) list.push({ y: m.y + (m.carried ? 0.01 : 0), k: 6, m }); // 需要参与遮挡排序的模式物体（晶球等）
     list.sort((a, b) => a.y - b.y || a.k - b.k);
     for (const d of list) {
       if (d.k === 0) drawTall(ctx, d.c, d.r, d.key, map);
@@ -133,9 +135,12 @@ export class Renderer {
         if (d.p.kind === 'gem') drawGem(ctx, d.p.x, d.p.y, 1.4, t + d.p.id, THEME.gem, THEME.gemLight);
         else { ctx.save(); ctx.translate(d.p.x, d.p.y - 0.3 - Math.sin(t * 4) * 0.05); ctx.rotate(t); ctx.fillStyle = THEME.cube; ctx.fillRect(-0.15, -0.15, 0.3, 0.3); ctx.restore(); }
       } else if (d.k === 5) this.drawProjectile(ctx, d.p, ix(d.p), iy(d.p), myTeam);
+      else if (d.k === 6) this.drawWorldMark(ctx, d.m, t);
     }
-    // 草丛中的己方/可见单位：叠一层半透明“幽灵”，便于辨认
+    // 草丛中 / 隐身的己方可见单位：叠一层半透明“幽灵”，便于辨认
     for (const f of visibleF) if (f.inBush) this.drawFighter(ctx, game, f, ix(f), iy(f), relOf(f), t, 0.45);
+    // 状态效果：眩晕星星 / 减速冰环
+    for (const f of visibleF) this.drawStatus(ctx, game, f, ix(f), iy(f), t);
     // 毒雾
     const rect = game.mode.poison?.(game);
     if (rect && rect.active) {
@@ -191,6 +196,26 @@ export class Renderer {
   }
 
   drawWorldMark(ctx, m, t) {
+    if (m.type === 'goal') {
+      const col = m.owner === 'mine' ? '61,155,255' : '255,77,94';
+      ctx.fillStyle = `rgba(${col},0.28)`; ctx.fillRect(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0);
+      ctx.strokeStyle = `rgba(${col},0.9)`; ctx.lineWidth = 0.1; ctx.strokeRect(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0);
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.03; // 球网
+      for (let x = m.x0 + 0.5; x < m.x1; x += 0.5) { ctx.beginPath(); ctx.moveTo(x, m.y0); ctx.lineTo(x, m.y1); ctx.stroke(); }
+      return;
+    }
+    if (m.type === 'ball') {
+      const y = m.carried ? m.y - 1.85 : m.y, r = m.carried ? 0.22 : 0.28; // 带球：画在名字上方
+      if (!m.carried) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + 0.05, 0.28, 0.1, 0, 0, 6.3); ctx.fill(); }
+      const bob = m.carried ? Math.sin(t * 5) * 0.05 : 0;
+      const g = ctx.createRadialGradient(m.x - r * 0.3, y - r - r * 0.3 + bob, r * 0.1, m.x, y - r + bob, r);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#9ff3ff'); g.addColorStop(1, '#2fa7d8');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, y - r + bob, r, 0, 6.3); ctx.fill();
+      ctx.strokeStyle = m.superKick ? '#ffd23f' : 'rgba(255,255,255,0.8)'; ctx.lineWidth = m.superKick ? 0.08 : 0.03; ctx.stroke();
+      ctx.save(); ctx.translate(m.x, y - r + bob); ctx.rotate(t * 2); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.03;
+      ctx.beginPath(); ctx.moveTo(-r * 0.5, 0); ctx.lineTo(0, -r * 0.6); ctx.lineTo(r * 0.5, 0); ctx.lineTo(0, r * 0.6); ctx.closePath(); ctx.stroke(); ctx.restore();
+      return;
+    }
     if (m.type !== 'zone') return;
     const col = m.contested ? '255,214,64' : m.owner === 'mine' ? '61,155,255' : m.owner === 'theirs' ? '255,77,94' : '255,255,255';
     ctx.fillStyle = `rgba(${col},${m.owner || m.contested ? 0.22 : 0.12})`;
@@ -202,7 +227,25 @@ export class Renderer {
     if (m.owner) { ctx.globalAlpha = 0.5 + Math.sin(t * 5) * 0.2; ctx.beginPath(); ctx.arc(m.x, m.y, m.r * (0.3 + ((t * 0.8) % 1) * 0.7), 0, 6.3); ctx.stroke(); ctx.globalAlpha = 1; }
   }
 
+  drawStatus(ctx, game, f, x, y, t) {
+    const now = game.time;
+    if (f.slowUntil > now) {
+      ctx.strokeStyle = 'rgba(150,225,255,0.85)'; ctx.lineWidth = 0.05;
+      ctx.beginPath(); ctx.ellipse(x, y, 0.48, 0.2, 0, 0, 6.3); ctx.stroke();
+      ctx.fillStyle = 'rgba(150,225,255,0.18)'; ctx.fill();
+    }
+    if (f.stunUntil > now) {
+      ctx.fillStyle = 'rgba(190,240,255,0.35)'; ctx.fillRect(x - 0.4, y - 0.95, 0.8, 0.95); // 冰块
+      ctx.strokeStyle = 'rgba(230,250,255,0.9)'; ctx.lineWidth = 0.04; ctx.strokeRect(x - 0.4, y - 0.95, 0.8, 0.95);
+      for (let i = 0; i < 3; i++) {
+        const a = t * 5 + (i / 3) * 6.28;
+        star(ctx, x + Math.cos(a) * 0.32, y - 1.05 + Math.sin(a) * 0.1, 0.07, '#ffe066');
+      }
+    }
+  }
+
   drawFighter(ctx, game, f, x, y, rel, t, alpha) {
+    if (f.cloakUntil > game.time) alpha *= f.reveal > 0 ? 0.75 : 0.45; // 隐身：本队看到半透明（暴露时更实）
     const ring = rel === 'self' ? THEME.self : rel === 'ally' ? THEME.teamA : THEME.teamB;
     const look = f.facing;
     const lift = f.dash?.h || 0;
@@ -238,6 +281,25 @@ export class Renderer {
         ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x + 0.08 * big, y - p.h - 0.34 * big, 0.05, 0, 6.3); ctx.fill();
         break;
       }
+      case 'icebomb': {
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x, y, 0.26, 0.1, 0, 0, 6.3); ctx.fill();
+        ctx.fillStyle = '#e8f9ff'; ctx.beginPath(); ctx.arc(x, y - p.h - 0.25, 0.25, 0, 6.3); ctx.fill();
+        ctx.strokeStyle = '#7fd3ff'; ctx.lineWidth = 0.04; ctx.stroke();
+        ctx.fillStyle = 'rgba(127,211,255,0.6)'; ctx.beginPath(); ctx.arc(x - 0.07, y - p.h - 0.32, 0.07, 0, 6.3); ctx.fill();
+        break;
+      }
+      case 'blade': {
+        ctx.save(); ctx.translate(x, y - 0.35); ctx.rotate(this.t * 18);
+        ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = 0.09; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(0, 0, 0.2, -1.3, 1.3); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,224,138,0.35)'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.arc(0, 0, 0.28, 1.8, 4.4); ctx.stroke();
+        ctx.lineCap = 'butt'; ctx.restore(); break;
+      }
+      case 'ice':
+        ctx.save(); ctx.translate(x, y - 0.35); ctx.rotate(ang);
+        ctx.fillStyle = 'rgba(160,230,255,0.4)'; ctx.fillRect(-0.4, -0.08, 0.4, 0.16);
+        ctx.fillStyle = '#e8f9ff'; ctx.beginPath(); ctx.moveTo(0.16, 0); ctx.lineTo(-0.06, 0.09); ctx.lineTo(-0.12, 0); ctx.lineTo(-0.06, -0.09); ctx.closePath(); ctx.fill();
+        ctx.restore(); break;
       case 'bolt': case 'lance': {
         const L = p.fx === 'lance' ? 1.0 : 0.6, W = p.fx === 'lance' ? 0.3 : 0.1;
         ctx.save(); ctx.translate(x, y - 0.35); ctx.rotate(ang);
@@ -286,6 +348,15 @@ export class Renderer {
       const hit = spec.breaksWalls ? L : ray(ang, L);
       ctx.translate(x, y); ctx.rotate(ang);
       ctx.fillRect(0, -w / 2, hit, w); ctx.strokeRect(0, -w / 2, hit, w);
+    } else if (spec.kind === 'nova') {
+      ctx.beginPath(); ctx.arc(x, y, spec.range, 0, 6.3); ctx.fill(); ctx.stroke();
+      for (let i = 0; i < (spec.count || 8); i++) {
+        const an = ang + (i / (spec.count || 8)) * 6.283;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(an) * spec.range, y + Math.sin(an) * spec.range); ctx.stroke();
+      }
+    } else if (spec.kind === 'sweep') {
+      const sp = ((spec.arc || 90) * Math.PI) / 180 / 2;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, spec.range, ang - sp, ang + sp); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (spec.kind === 'spread' || (spec.kind === 'burst' && spec.spread > 10)) {
       const sp = (spec.spread * Math.PI) / 180 / 2;
       const N = 14;

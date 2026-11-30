@@ -60,6 +60,15 @@ export function drawScoreboard(ctx, view, info, t) {
     ctx.font = font(28, 900);
     outlined(ctx, String(info.mine), cx - 92, top + 28); outlined(ctx, String(info.theirs), cx + 120, top + 28);
     ctx.font = font(18, 800); outlined(ctx, fmtTime(info.timeLeft), cx, top + 28, '#ffe08a', 3);
+  } else if (info.kind === 'ball') {
+    pill(ctx, cx - 170, top, 340, 54, 'rgba(20,14,36,0.72)');
+    pill(ctx, cx - 166, top + 4, 120, 46, THEME.teamA);
+    pill(ctx, cx + 46, top + 4, 120, 46, THEME.teamB);
+    ballIcon(ctx, cx - 140, top + 27, 11); ballIcon(ctx, cx + 72, top + 27, 11);
+    ctx.font = font(30, 900);
+    outlined(ctx, String(info.mine), cx - 92, top + 28); outlined(ctx, String(info.theirs), cx + 120, top + 28);
+    ctx.font = font(18, 800); outlined(ctx, fmtTime(info.timeLeft), cx, top + 28, '#ffe08a', 3);
+    if (info.possession) { ctx.font = font(15, 800); outlined(ctx, info.possession === 'mine' ? '我方控球' : '敌方控球', cx, top + 70, info.possession === 'mine' ? THEME.teamA : THEME.teamB, 3); }
   } else if (info.kind === 'showdown') {
     pill(ctx, cx - 150, top, 300, 48, 'rgba(20,14,36,0.72)');
     ctx.font = font(22, 900);
@@ -81,6 +90,10 @@ export function drawScoreboard(ctx, view, info, t) {
     if (info.poisonIn > 0 && info.poisonIn < 15) { ctx.font = font(16, 800); outlined(ctx, `毒雾 ${info.poisonIn} 秒后收缩`, cx, top + 72, '#b8ff9e', 3); }
     if (info.banner) { ctx.font = font(48, 900); outlined(ctx, info.banner, cx, view.h * 0.38, '#fff', 7); }
   }
+}
+function ballIcon(ctx, x, y, s) {
+  ctx.fillStyle = '#9ff3ff'; ctx.beginPath(); ctx.arc(x, y, s, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
 }
 function gemIcon(ctx, x, y, s) {
   ctx.fillStyle = THEME.gem;

@@ -95,6 +95,72 @@ const BODIES = {
     ctx.fillStyle = 'rgba(255,90,150,0.5)';
     for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 0.2, -0.33, 0.05, 0.03, 0, 0, TAU); ctx.fill(); }
   },
+  feather(ctx, C, look, t) {
+    // 蓝色鸟形小游侠：圆身、黄色尖喙、头顶三根翎羽、围巾飘动
+    ctx.fillStyle = C.accent;
+    for (const [dx, a] of [[-0.08, -0.5], [0, 0], [0.08, 0.5]]) {
+      ctx.save(); ctx.translate(dx, -0.66); ctx.rotate(a * 0.6 + Math.sin(t * 5) * 0.05);
+      ctx.beginPath(); ctx.ellipse(0, -0.14, 0.04, 0.15, 0, 0, TAU); ctx.fill(); ctx.restore();
+    }
+    ctx.fillStyle = C.body; ctx.beginPath(); ctx.ellipse(0, -0.38, 0.31, 0.32, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#d7e6ff'; ctx.beginPath(); ctx.ellipse(0, -0.26, 0.18, 0.16, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ff6b4a'; ctx.fillRect(-0.3, -0.24, 0.6, 0.07);
+    ctx.beginPath(); ctx.moveTo(-0.26, -0.22); ctx.lineTo(-0.44, -0.12 + Math.sin(t * 8) * 0.04); ctx.lineTo(-0.3, -0.17); ctx.fill();
+    eyes(ctx, 0, -0.47, look, 0.075, 0.12);
+    const bx = Math.cos(look) * 0.05;
+    ctx.fillStyle = '#ffb703'; ctx.beginPath(); ctx.moveTo(bx - 0.06, -0.38); ctx.lineTo(bx + 0.06, -0.38); ctx.lineTo(bx, -0.3); ctx.fill();
+  },
+  feather_w(ctx, C, look, t) {
+    ctx.save(); ctx.rotate(look); ctx.translate(0.4, 0); ctx.rotate(Math.sin(t * 3) * 0.2);
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 0.07; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, 0.14, -1.2, 1.2); ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.restore();
+  },
+
+  shade(ctx, C, look, t) {
+    // 紫色兜帽忍者：只露出一条发光眼缝，背后飘带
+    ctx.fillStyle = C.accent;
+    ctx.beginPath(); ctx.moveTo(0.15, -0.55); ctx.quadraticCurveTo(0.42, -0.6 + Math.sin(t * 7) * 0.05, 0.5, -0.4); ctx.lineTo(0.17, -0.48); ctx.fill();
+    ctx.fillStyle = C.dark; ctx.beginPath(); ctx.ellipse(0, -0.36, 0.3, 0.33, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = C.body; ctx.beginPath(); ctx.moveTo(-0.3, -0.36); ctx.quadraticCurveTo(0, -0.95, 0.3, -0.36); ctx.quadraticCurveTo(0, -0.5, -0.3, -0.36); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -0.3, 0.28, 0.24, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#140c24'; roundRect(ctx, -0.21, -0.52, 0.42, 0.12, 0.05); ctx.fill();
+    const lx = Math.cos(look) * 0.04;
+    ctx.fillStyle = C.accent;
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 0.09 + lx, -0.46, 0.045, 0.025, 0, 0, TAU); ctx.fill(); }
+  },
+  shade_w(ctx, C, look) {
+    ctx.save(); ctx.rotate(look);
+    ctx.fillStyle = '#2a2238'; ctx.fillRect(0.14, -0.03, 0.1, 0.06);
+    ctx.fillStyle = '#e6e9f2'; ctx.beginPath(); ctx.moveTo(0.24, -0.04); ctx.lineTo(0.62, 0); ctx.lineTo(0.24, 0.04); ctx.fill();
+    ctx.restore();
+  },
+
+  frost(ctx, C, look, t) {
+    // 冰蓝雪团精灵，头顶冰晶王冠，脸颊冰花
+    ctx.fillStyle = C.body; ctx.beginPath(); ctx.arc(0, -0.36, 0.33, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.arc(-0.1, -0.48, 0.1, 0, TAU); ctx.fill();
+    ctx.fillStyle = C.accent; ctx.strokeStyle = C.dark; ctx.lineWidth = 0.025;
+    for (const [dx, h] of [[-0.14, 0.16], [0, 0.26], [0.14, 0.16]]) {
+      ctx.beginPath(); ctx.moveTo(dx - 0.06, -0.64); ctx.lineTo(dx, -0.64 - h - Math.sin(t * 3 + dx * 9) * 0.02); ctx.lineTo(dx + 0.06, -0.64); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    eyes(ctx, 0, -0.4, look, 0.075, 0.12);
+    ctx.strokeStyle = '#6fc3ef'; ctx.lineWidth = 0.02;
+    for (const s of [-1, 1]) {
+      const cx = s * 0.2, cy = -0.28;
+      for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI; ctx.beginPath(); ctx.moveTo(cx - Math.cos(a) * 0.04, cy - Math.sin(a) * 0.04); ctx.lineTo(cx + Math.cos(a) * 0.04, cy + Math.sin(a) * 0.04); ctx.stroke(); }
+    }
+  },
+  frost_w(ctx, C, look, t) {
+    ctx.save(); ctx.rotate(look);
+    ctx.strokeStyle = '#d0f4ff'; ctx.lineWidth = 0.045; ctx.beginPath(); ctx.moveTo(0.16, 0); ctx.lineTo(0.44, 0); ctx.stroke();
+    ctx.translate(0.5, 0); ctx.rotate(t * 2);
+    ctx.fillStyle = '#ffffff'; ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; ctx.lineTo(Math.cos(a) * 0.08, Math.sin(a) * 0.08); }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  },
+
   fluff_w(ctx, C, look) {
     ctx.save(); ctx.rotate(look);
     ctx.strokeStyle = '#8a5a3c'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(0.18, 0); ctx.lineTo(0.48, 0); ctx.stroke();

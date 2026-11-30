@@ -9,7 +9,7 @@ export function updateVisibility(game) {
       let v;
       if (f.team === team) v = true;
       else if (!f.alive) v = false;
-      else if (!f.inBush || f.reveal > 0) v = true;
+      else if ((!f.inBush && !(f.cloakUntil > game.time)) || f.reveal > 0) v = true; // 草丛 / 隐形 同样处理
       else {
         v = false;
         for (const o of game.fighters) {
